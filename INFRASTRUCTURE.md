@@ -79,7 +79,7 @@ This document maintains the active infrastructure topology, authentication mecha
 - **Platform**: Vercel (Hobby / Free)
 - **Production URL**: *(pending Vercel project link — see Pending Manual Operations)*
 - **Preview Deploys**: No (direct commits to `main`)
-- **Rendering**: Static landing, invite, icon & manifest routes (`/`, `/join`, `/icon.svg`, `/manifest.webmanifest`), partial prerender room route (`/room/[code]`) synced via Supabase Realtime (zero polling), and dynamic cron route (`/api/cron/cleanup-rooms`).
+- **Rendering**: Static landing, invite, icon & manifest routes (`/`, `/join`, `/icon.svg`, `/manifest.webmanifest`), partial prerender room route (`/room/[code]`) synced via Supabase Realtime (zero polling), and dynamic API routes (`/api/health`, `/api/cron/cleanup-rooms`).
 
 ## Runbooks
 

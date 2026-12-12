@@ -1,7 +1,9 @@
-import { NextResponse } from "next/server";
+import { connection, NextResponse } from "next/server";
 import { isSupabaseConfigured } from "@/utils/supabase/env";
 
 export async function GET(): Promise<NextResponse> {
+  await connection();
+
   return NextResponse.json(
     {
       status: "ok",
@@ -15,4 +17,3 @@ export async function GET(): Promise<NextResponse> {
     },
   );
 }
-
