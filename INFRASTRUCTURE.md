@@ -32,18 +32,25 @@ This document maintains the active infrastructure topology, authentication mecha
 | `20261212041524_grant_service_role_table_privileges.sql` | 2026-12-12 | Explicit `service_role` table grants for scheduled room cleanup |
 | `20261212043821_reset_room_to_lobby.sql` | 2026-12-12 | Host-only `reset_room_to_lobby` RPC for consecutive rounds in the same room |
 | `20261212050607_harden_room_lifecycle_and_limits.sql` | 2026-12-12 | Per-user 5-active-room cap in `create_room` + mid-game host transfer in `leave_room` |
+| `20261212124953_add_voting_themes_and_spectators_tables.sql` | 2026-12-12 | Added `rooms.reveal_stage`, `rooms.prompt_category`, `players.has_voted`, `players.wins_count`, `room_spectators`, and `notebook_votes` |
+| `20261212125013_voting_and_spectator_rls_policies.sql` | 2026-12-12 | Updated `private.*` RLS helpers for TV spectators & vote anti-peeking + `private.finalize_room_voting` |
+| `20261212125911_voting_and_spectator_new_rpcs.sql` | 2026-12-12 | Added `update_room_prompt_category`, `join_room_spectator`, `set_reveal_notebook`, `start_voting`, `cast_notebook_vote`, `finish_voting`, and host-paced `advance_reveal` |
+| `20261212130005_room_phase_triggers_and_spectator_lifecycle.sql` | 2026-12-12 | Added `room_spectators.is_active`, `leave_room_spectator`, phase-reset/mid-vote triggers, and privilege assertions |
 
 ## Access Control Model
 
 - **Public routes** (default-deny allowlist in `src/utils/auth/routes.ts`, enforced by `src/proxy.ts`): `/`, `/join`, `/manifest.webmanifest`, `/favicon.ico`, `/robots.txt`, `/sitemap.xml`, `/icon*.{svg,png,ico}`, `/api/health`, and `/api/cron/` *(bearer-authenticated)*
 - **Where authorization is enforced**: See `DATABASE_SCHEMA.md` → RLS Posture (room-scoped RLS policies + server-side atomic RPCs); `src/proxy.ts` fails closed on unauthenticated or unconfigured protected routes
-- **Roles / capabilities**: Room `host` vs `player` (resolved server-side from `rooms.host_player_id` and `players` membership)
+- **Roles / capabilities**: Room `host` vs seated `player` vs non-playing TV `spectator` (resolved server-side from `rooms.host_user_id`, `players`, and `room_spectators`)
 
 ## Game Configuration (Settled)
 
-- **Players per room**: 3–12 players
-- **Round 1 prompts**: Players can write their own noun/phrase or tap "Sugerir palabra" for a random Spanish suggestion
-- **Round timer**: Optional, configurable by the host in the lobby
+- **Players per room**: 3–12 seated players (+ up to 10 non-playing TV/display spectator screens via `Modo TV`)
+- **Round 1 prompts**: Players can write their own noun/phrase or tap "Sugerir palabra" from the Host-selected theme pack (`all | mexico | pop | absurd`)
+- **Canvas tools**: Freehand marker, scanline flood-fill paint bucket (`kind: "fill"`), straight line, rectangle, circle, eraser, 10 colors, 3 widths, Undo/Redo, and Clear modal
+- **Post-round show & voting**: Host guides all screens notebook-by-notebook (`reveal_stage = 'showing'`), opens best-notebook voting (`'voting'`, no self-votes), reveals Winner Podium + session trophy counts (`'results'` / `finished`), and resets for the next match (`Siguiente partida`)
+- **Instagram & comic sharing**: Client-side Canvas `1080×1920` Story (9:16), `1080×1350` Feed Carousel (4:5), and full vertical strip handed to mobile OS share sheet via `navigator.share({ files })` (with PNG download fallback on desktop)
+- **Round timer & audio**: Optional host-configured timer (`45/60/90/120 s`) with muteable synthesized Web Audio + haptic cues
 
 ## Environment Variables
 
@@ -93,4 +100,4 @@ Steps a human must still perform outside the repo (apply a migration, flip a con
 
 | Operation | Why | Owner | Status |
 | :--- | :--- | :--- | :--- |
-| Import `hmontiel-ops/com-par-tir` in Vercel (confirm push-to-`main` production deploy + add 4 env vars from `.env.local`) | Required for production hosting & daily room-cleanup cron | Owner | Pending |
+| Import `hmontiel-ops/com-par-tir` in Vercel (confirm push-to-`main` production deploy + add 4 env vars from `.env.local`) | Required for production hosting & daily room-cleanup cron | Owner | Completed (2026-12-12) |

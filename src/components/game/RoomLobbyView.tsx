@@ -1,7 +1,18 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import { Check, Clock, Copy, Crown, Play, QrCode, Users } from "lucide-react";
+import {
+  Check,
+  Clock,
+  Copy,
+  Crown,
+  Play,
+  QrCode,
+  Sparkles,
+  Trophy,
+  Tv,
+  Users,
+} from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/Button";
 import { QrInviteModal } from "@/components/game/QrInviteModal";
@@ -9,8 +20,10 @@ import { buildRoomInviteUrl } from "@/utils/game/qr";
 import {
   MAX_PLAYERS,
   MIN_PLAYERS,
+  PROMPT_CATEGORY_OPTIONS,
   TIMER_OPTIONS,
   type PlayerRecord,
+  type PromptCategory,
   type RoomRecord,
   type RoundTimerSeconds,
 } from "@/utils/game/types";
@@ -20,8 +33,10 @@ export interface RoomLobbyViewProps {
   activePlayers: readonly PlayerRecord[];
   currentUserId: string;
   isHost: boolean;
+  isSpectator?: boolean;
   actionBusy: boolean;
   onTimerChange: (seconds: RoundTimerSeconds | null) => Promise<void>;
+  onPromptCategoryChange: (category: PromptCategory) => Promise<void>;
   onStartGame: () => Promise<void>;
 }
 
@@ -30,13 +45,20 @@ export function RoomLobbyView({
   activePlayers,
   currentUserId,
   isHost,
+  isSpectator = false,
   actionBusy,
   onTimerChange,
+  onPromptCategoryChange,
   onStartGame,
 }: RoomLobbyViewProps): ReactNode {
   const [copiedLink, setCopiedLink] = useState(false);
+  const [copiedTvLink, setCopiedTvLink] = useState(false);
   const [qrModalOpen, setQrModalOpen] = useState(false);
   const missingPlayers = Math.max(0, MIN_PLAYERS - activePlayers.length);
+
+  const selectedCategoryMeta =
+    PROMPT_CATEGORY_OPTIONS.find((opt) => opt.value === room.prompt_category) ??
+    PROMPT_CATEGORY_OPTIONS[0];
 
   async function handleCopyInvite(): Promise<void> {
     const inviteUrl = buildRoomInviteUrl(window.location.origin, room.code);
@@ -52,6 +74,20 @@ export function RoomLobbyView({
     }
   }
 
+  async function handleCopyTvLink(): Promise<void> {
+    const tvUrl = `${buildRoomInviteUrl(window.location.origin, room.code)}&tv=1`;
+    try {
+      await navigator.clipboard.writeText(tvUrl);
+      setCopiedTvLink(true);
+      toast.success("Enlace para modo pantalla (TV) copiado.");
+      window.setTimeout(() => setCopiedTvLink(false), 2500);
+    } catch {
+      toast.error(
+        `Abre ${window.location.origin}/join?code=${room.code}&tv=1 en tu pantalla.`,
+      );
+    }
+  }
+
   return (
     <>
       <section
@@ -62,7 +98,7 @@ export function RoomLobbyView({
           id="codigo-sala"
           className="text-2xl font-bold tracking-tight text-slate-900"
         >
-          Sala de espera
+          {isSpectator ? "Sala en modo pantalla" : "Sala de espera"}
         </h1>
         <p className="mt-1 text-xs font-semibold uppercase tracking-widest text-slate-500">
           Código para invitar amigos
@@ -71,9 +107,9 @@ export function RoomLobbyView({
           {room.code}
         </p>
         <p className="mt-2 text-sm text-slate-600">
-          Comparte el enlace o dicta el código para que entren desde su celular.
+          Comparte el enlace o escanea el código QR para entrar desde el celular.
         </p>
-        <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:justify-center">
+        <div className="mt-4 flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:justify-center">
           <Button
             variant="secondary"
             size="md"
@@ -85,10 +121,9 @@ export function RoomLobbyView({
             ) : (
               <Copy className="h-4 w-4" aria-hidden="true" />
             )}
-            <span>
-              {copiedLink ? "Enlace copiado" : "Copiar enlace"}
-            </span>
+            <span>{copiedLink ? "Enlace copiado" : "Copiar enlace"}</span>
           </Button>
+
           <Button
             variant="accent"
             size="md"
@@ -98,6 +133,22 @@ export function RoomLobbyView({
             <QrCode className="h-4 w-4" aria-hidden="true" />
             <span>Mostrar código QR</span>
           </Button>
+
+          {!isSpectator ? (
+            <Button
+              variant="secondary"
+              size="md"
+              onClick={() => void handleCopyTvLink()}
+              className="w-full sm:w-auto"
+            >
+              {copiedTvLink ? (
+                <Check className="h-4 w-4 text-success" aria-hidden="true" />
+              ) : (
+                <Tv className="h-4 w-4 text-primary" aria-hidden="true" />
+              )}
+              <span>{copiedTvLink ? "Enlace TV copiado" : "Enlace para TV"}</span>
+            </Button>
+          ) : null}
         </div>
       </section>
 
@@ -149,6 +200,15 @@ export function RoomLobbyView({
                       Tú
                     </span>
                   ) : null}
+                  {player.wins_count > 0 ? (
+                    <span
+                      title={`${player.wins_count} ${player.wins_count === 1 ? "victoria" : "victorias"}`}
+                      className="inline-flex shrink-0 items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-700"
+                    >
+                      <Trophy className="h-3 w-3" aria-hidden="true" />
+                      <span>{player.wins_count}</span>
+                    </span>
+                  ) : null}
                 </div>
 
                 {playerIsHost ? (
@@ -165,6 +225,63 @@ export function RoomLobbyView({
             );
           })}
         </ul>
+      </section>
+
+      <section
+        aria-labelledby="paquete-palabras"
+        className="rounded-xl border border-slate-100 bg-surface p-6 shadow-sm"
+      >
+        <div className="flex items-center gap-2">
+          <Sparkles className="h-5 w-5 text-accent" aria-hidden="true" />
+          <h2
+            id="paquete-palabras"
+            className="text-lg font-semibold text-slate-900"
+          >
+            Paquete de palabras sugeridas
+          </h2>
+        </div>
+
+        {isHost ? (
+          <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+            {PROMPT_CATEGORY_OPTIONS.map((option) => {
+              const selected = room.prompt_category === option.value;
+              return (
+                <button
+                  key={option.value}
+                  type="button"
+                  disabled={actionBusy}
+                  aria-pressed={selected}
+                  onClick={() => void onPromptCategoryChange(option.value)}
+                  className={`flex min-h-11 flex-col items-start rounded-xl border p-3.5 text-left transition-all duration-200 disabled:opacity-50 ${
+                    selected
+                      ? "border-primary bg-indigo-50/80 ring-1 ring-primary/30"
+                      : "border-slate-200 bg-surface hover:bg-slate-50"
+                  }`}
+                >
+                  <span
+                    className={`text-sm font-semibold ${
+                      selected ? "text-primary" : "text-slate-900"
+                    }`}
+                  >
+                    {option.label}
+                  </span>
+                  <span className="mt-0.5 text-xs text-slate-600">
+                    {option.description}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        ) : (
+          <div className="mt-2">
+            <p className="text-sm font-semibold text-slate-900">
+              {selectedCategoryMeta.label}
+            </p>
+            <p className="mt-0.5 text-xs text-slate-600">
+              {selectedCategoryMeta.description}
+            </p>
+          </div>
+        )}
       </section>
 
       <section
@@ -233,11 +350,12 @@ export function RoomLobbyView({
           </>
         ) : (
           <p className="text-center text-sm font-medium text-slate-600">
-            Esperando a que el anfitrión inicie la partida...
+            {isSpectator
+              ? "Modo pantalla conectado. La partida comenzará cuando el anfitrión toque Iniciar partida."
+              : "Esperando a que el anfitrión inicie la partida..."}
           </p>
         )}
       </section>
     </>
   );
 }
-

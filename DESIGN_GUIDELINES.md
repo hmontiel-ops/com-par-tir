@@ -69,9 +69,10 @@ Icons are never placed inside a heading element — they sit beside it in a flex
 | Drawer | `src/components/ui/Drawer.tsx` *(planned)* | portal, capped to viewport width |
 | Toast | `sonner` *(via `src/components/ui/Toaster.tsx`)* | mounted in `src/app/layout.tsx` |
 | Form field / label | `src/components/ui/FormField.tsx` | `min-h-11`, inline accessible error |
-| Drawing Canvas | `src/components/game/DrawingCanvas.tsx` | `touch-action: none` on `<canvas>` only; Undo + portal Clear modal |
-| Drawing Viewer | `src/components/game/DrawingViewer.tsx` | shared vector-stroke renderer (static in Guess; `prefers-reduced-motion`-aware stroke animation + replay in Reveal) |
+| Drawing Canvas | `src/components/game/DrawingCanvas.tsx` | `touch-action: none` on `<canvas>` only; brush, flood-fill bucket, shapes, eraser, Undo/Redo + portal Clear modal |
+| Drawing Viewer | `src/components/game/DrawingViewer.tsx` | shared vector-stroke/fill renderer (static in Guess/Voting; `prefers-reduced-motion`-aware stroke animation + replay in Reveal) |
 | QR Invite Modal | `src/components/game/QrInviteModal.tsx` | declarative SVG QR via `src/utils/game/qr.ts` inside shared portal `Modal` |
+| Instagram Share Modal | `src/components/game/InstagramShareModal.tsx` | shared portal `Modal` handing `1080×1920` Story or `1080×1350` 4:5 Carousel PNGs to OS Web Share / download |
 
 ### Buttons
 - **Primary**: `bg-primary text-white rounded-xl` with `hover:bg-indigo-700` transition.

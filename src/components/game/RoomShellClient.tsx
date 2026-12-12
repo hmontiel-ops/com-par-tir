@@ -1,22 +1,45 @@
 "use client";
 
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { useRouter } from "next/navigation";
-import { AlertCircle, LogOut, RefreshCw } from "lucide-react";
+import {
+  AlertCircle,
+  LogOut,
+  RefreshCw,
+  Tv,
+  Volume2,
+  VolumeX,
+} from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
 import { RoomLobbyView } from "@/components/game/RoomLobbyView";
 import { RoomPlayingView } from "@/components/game/RoomPlayingView";
 import { RoomRevealView } from "@/components/game/RoomRevealView";
+import { RoomSpectatorPlayingView } from "@/components/game/RoomSpectatorPlayingView";
 import {
   fetchRoomSnapshotByCode,
   leaveRoom,
+  leaveRoomSpectator,
   startGame,
+  updateRoomPromptCategory,
   updateRoomSettings,
 } from "@/utils/game/rooms";
 import {
+  isSoundMuted,
+  playPhaseStartChime,
+  playWinnerFanfare,
+  setSoundMuted,
+} from "@/utils/game/sound";
+import {
   MAX_PLAYERS,
+  type PromptCategory,
   type RoomSnapshot,
   type RoundTimerSeconds,
 } from "@/utils/game/types";
@@ -33,6 +56,11 @@ export function RoomShellClient({ code }: RoomShellClientProps): ReactNode {
   const [error, setError] = useState<string | null>(null);
   const [actionBusy, setActionBusy] = useState(false);
   const [leaveModalOpen, setLeaveModalOpen] = useState(false);
+  const [soundMuted, setSoundMutedState] = useState<boolean>(() =>
+    isSoundMuted(),
+  );
+
+  const prevPhaseKeyRef = useRef<string | null>(null);
 
   const loadSnapshot = useCallback(async (): Promise<void> => {
     const result = await fetchRoomSnapshotByCode(code);
@@ -113,6 +141,30 @@ export function RoomShellClient({ code }: RoomShellClientProps): ReactNode {
     };
   }, [roomId, loadSnapshot]);
 
+  // Trigger audio cues on phase & round transitions
+  useEffect(() => {
+    if (!snapshot) return;
+    const { room } = snapshot;
+    const key = `${room.status}:${room.reveal_stage}:${room.current_round}`;
+    if (prevPhaseKeyRef.current !== null && prevPhaseKeyRef.current !== key) {
+      if (room.status === "finished") {
+        playWinnerFanfare();
+      } else if (
+        room.status === "playing" ||
+        (room.status === "revealing" && room.reveal_stage === "voting")
+      ) {
+        playPhaseStartChime();
+      }
+    }
+    prevPhaseKeyRef.current = key;
+  }, [snapshot]);
+
+  function handleToggleSound(): void {
+    const next = !soundMuted;
+    setSoundMuted(next);
+    setSoundMutedState(next);
+  }
+
   async function handleTimerChange(
     seconds: RoundTimerSeconds | null,
   ): Promise<void> {
@@ -131,6 +183,33 @@ export function RoomShellClient({ code }: RoomShellClientProps): ReactNode {
               room: {
                 ...prev.room,
                 round_timer_seconds: result.data.round_timer_seconds,
+              },
+            }
+          : prev,
+      );
+    } finally {
+      setActionBusy(false);
+    }
+  }
+
+  async function handlePromptCategoryChange(
+    category: PromptCategory,
+  ): Promise<void> {
+    if (!snapshot || actionBusy) return;
+    setActionBusy(true);
+    try {
+      const result = await updateRoomPromptCategory(snapshot.room.id, category);
+      if (!result.ok) {
+        toast.error(result.message);
+        return;
+      }
+      setSnapshot((prev) =>
+        prev
+          ? {
+              ...prev,
+              room: {
+                ...prev.room,
+                prompt_category: result.data.prompt_category,
               },
             }
           : prev,
@@ -159,7 +238,9 @@ export function RoomShellClient({ code }: RoomShellClientProps): ReactNode {
     if (!snapshot || actionBusy) return;
     setActionBusy(true);
     try {
-      const result = await leaveRoom(snapshot.room.id);
+      const result = snapshot.isSpectator
+        ? await leaveRoomSpectator(snapshot.room.id)
+        : await leaveRoom(snapshot.room.id);
       if (!result.ok) {
         toast.error(result.message);
         return;
@@ -225,47 +306,81 @@ export function RoomShellClient({ code }: RoomShellClientProps): ReactNode {
     );
   }
 
-  const { room, players, currentUserId, currentPlayer } = snapshot;
-  const isHost = room.host_user_id === currentUserId;
+  const { room, players, currentUserId, currentPlayer, isSpectator } =
+    snapshot;
+  const isHost = !isSpectator && room.host_user_id === currentUserId;
   const activePlayers = players.filter((p) => p.is_active);
-  const isRevealStage = room.status === "revealing" || room.status === "finished";
-  const containerWidth = isRevealStage ? "max-w-3xl" : "max-w-lg";
+  const wideLayout =
+    isSpectator || room.status === "revealing" || room.status === "finished";
+  const containerWidth = wideLayout ? "max-w-3xl" : "max-w-lg";
+
+  const statusBadge =
+    room.status === "lobby"
+      ? `${activePlayers.length}/${MAX_PLAYERS}`
+      : room.status === "playing"
+        ? `Ronda ${room.current_round + 1}/${room.total_rounds}`
+        : room.status === "revealing" && room.reveal_stage === "voting"
+          ? "Votación"
+          : room.status === "revealing"
+            ? "Presentación"
+            : "Podio";
 
   return (
     <div className="min-h-dvh bg-background">
       <header className="sticky top-0 z-10 border-b border-slate-200 bg-surface/95 backdrop-blur-xs">
         <div
-          className={`mx-auto flex ${containerWidth} items-center justify-between gap-3 px-4 py-3 sm:px-6`}
+          className={`mx-auto flex ${containerWidth} items-center justify-between gap-2 px-4 py-3 sm:px-6`}
         >
           <div className="min-w-0">
             <p className="text-xs font-semibold uppercase tracking-widest text-slate-500">
               COM-PAR-TIR
             </p>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-1.5">
               <span className="font-mono text-lg font-bold tracking-widest text-primary">
                 {room.code}
               </span>
               <span className="rounded-full bg-indigo-50 px-2 py-0.5 text-xs font-semibold text-primary">
-                {room.status === "lobby"
-                  ? `${activePlayers.length}/${MAX_PLAYERS}`
-                  : room.status === "playing"
-                    ? `Ronda ${room.current_round + 1}/${room.total_rounds}`
-                    : room.status === "revealing"
-                      ? "Revelación"
-                      : "Resumen"}
+                {statusBadge}
               </span>
+              {isSpectator ? (
+                <span className="inline-flex items-center gap-1 rounded-full bg-orange-50 px-2 py-0.5 text-xs font-semibold text-orange-700">
+                  <Tv className="h-3 w-3" aria-hidden="true" />
+                  <span>TV</span>
+                </span>
+              ) : null}
             </div>
           </div>
 
-          <Button
-            variant="secondary"
-            onClick={() => setLeaveModalOpen(true)}
-            disabled={actionBusy}
-            aria-label="Salir de la sala"
-          >
-            <LogOut className="h-4 w-4 text-danger" aria-hidden="true" />
-            <span>Salir</span>
-          </Button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={handleToggleSound}
+              aria-label={
+                soundMuted
+                  ? "Activar efectos de sonido"
+                  : "Silenciar efectos de sonido"
+              }
+              aria-pressed={!soundMuted}
+              title={soundMuted ? "Sonido desactivado" : "Sonido activado"}
+              className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl border border-slate-300 bg-surface text-slate-700 transition-all duration-200 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-primary"
+            >
+              {soundMuted ? (
+                <VolumeX className="h-4 w-4 text-slate-400" aria-hidden="true" />
+              ) : (
+                <Volume2 className="h-4 w-4 text-primary" aria-hidden="true" />
+              )}
+            </button>
+
+            <Button
+              variant="secondary"
+              onClick={() => setLeaveModalOpen(true)}
+              disabled={actionBusy}
+              aria-label="Salir de la sala"
+            >
+              <LogOut className="h-4 w-4 text-danger" aria-hidden="true" />
+              <span>Salir</span>
+            </Button>
+          </div>
         </div>
       </header>
 
@@ -277,24 +392,32 @@ export function RoomShellClient({ code }: RoomShellClientProps): ReactNode {
               activePlayers={activePlayers}
               currentUserId={currentUserId}
               isHost={isHost}
+              isSpectator={isSpectator}
               actionBusy={actionBusy}
               onTimerChange={handleTimerChange}
+              onPromptCategoryChange={handlePromptCategoryChange}
               onStartGame={handleStartGame}
             />
           ) : room.status === "playing" ? (
-            <RoomPlayingView
-              key={`${room.id}-${room.current_round}`}
-              room={room}
-              players={players}
-              currentPlayer={currentPlayer}
-              isHost={isHost}
-              onRefresh={loadSnapshot}
-            />
+            isSpectator || !currentPlayer ? (
+              <RoomSpectatorPlayingView room={room} players={players} />
+            ) : (
+              <RoomPlayingView
+                key={`${room.id}-${room.current_round}`}
+                room={room}
+                players={players}
+                currentPlayer={currentPlayer}
+                isHost={isHost}
+                onRefresh={loadSnapshot}
+              />
+            )
           ) : (
             <RoomRevealView
               room={room}
               players={players}
+              currentPlayer={currentPlayer}
               isHost={isHost}
+              isSpectator={isSpectator}
               onRefresh={loadSnapshot}
             />
           )}
@@ -303,11 +426,13 @@ export function RoomShellClient({ code }: RoomShellClientProps): ReactNode {
 
       <Modal
         open={leaveModalOpen}
-        title="¿Salir de la sala?"
+        title={isSpectator ? "¿Cerrar modo pantalla?" : "¿Salir de la sala?"}
         description={
-          room.status === "lobby"
-            ? "Saldrás de la sala de espera. Si eras el anfitrión, otro jugador tomará el control."
-            : "La partida ya comenzó. Si sales, tu turno quedará marcado como omitido para no detener al grupo."
+          isSpectator
+            ? "Esta pantalla dejará de proyectar la partida. Los jugadores seguirán jugando sin interrupciones."
+            : room.status === "lobby"
+              ? "Saldrás de la sala de espera. Si eras el anfitrión, otro jugador tomará el control."
+              : "La partida ya comenzó. Si sales, tu turno quedará marcado como omitido para no detener al grupo."
         }
         busy={actionBusy}
         onClose={() => setLeaveModalOpen(false)}
@@ -331,14 +456,13 @@ export function RoomShellClient({ code }: RoomShellClientProps): ReactNode {
         }
       >
         <p className="text-sm text-slate-600">
-          Puedes volver a entrar con el código{" "}
+          Puedes volver a conectarte con el código{" "}
           <span className="font-mono font-semibold text-slate-900">
             {room.code}
           </span>{" "}
-          si la sala sigue abierta.
+          mientras la sala siga activa.
         </p>
       </Modal>
     </div>
   );
 }
-

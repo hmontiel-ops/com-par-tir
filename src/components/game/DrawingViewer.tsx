@@ -28,6 +28,7 @@ function sliceStrokesByPointBudget(
       remaining -= stroke.points.length;
     } else {
       partial.push({
+        kind: stroke.kind,
         color: stroke.color,
         width: stroke.width,
         points: stroke.points.slice(0, remaining),

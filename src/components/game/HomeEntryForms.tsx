@@ -2,10 +2,14 @@
 
 import { useState, type FormEvent, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { AlertCircle, ArrowRight, PlusCircle, Users } from "lucide-react";
+import { AlertCircle, ArrowRight, PlusCircle, Tv, Users } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { FormField } from "@/components/ui/FormField";
-import { createRoom, joinRoom } from "@/utils/game/rooms";
+import {
+  createRoom,
+  joinRoom,
+  joinRoomSpectator,
+} from "@/utils/game/rooms";
 import {
   isValidRoomCode,
   normalizeRoomCode,
@@ -17,8 +21,10 @@ import {
   type RoundTimerSeconds,
 } from "@/utils/game/types";
 
+export type EntryMode = "create" | "join" | "tv";
+
 export interface HomeEntryFormsProps {
-  defaultMode?: "create" | "join";
+  defaultMode?: EntryMode;
   initialCode?: string;
 }
 
@@ -27,10 +33,12 @@ export function HomeEntryForms({
   initialCode = "",
 }: HomeEntryFormsProps): ReactNode {
   const router = useRouter();
-  const [mode, setMode] = useState<"create" | "join">(defaultMode);
+  const [mode, setMode] = useState<EntryMode>(defaultMode);
   const [displayName, setDisplayName] = useState("");
   const [roomCode, setRoomCode] = useState(() => normalizeRoomCode(initialCode));
-  const [timerSeconds, setTimerSeconds] = useState<RoundTimerSeconds | null>(null);
+  const [timerSeconds, setTimerSeconds] = useState<RoundTimerSeconds | null>(
+    null,
+  );
   const [nameError, setNameError] = useState<string | null>(null);
   const [codeError, setCodeError] = useState<string | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -39,6 +47,26 @@ export function HomeEntryForms({
   async function handleSubmit(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
     setSubmitError(null);
+
+    if (mode === "tv") {
+      if (!isValidRoomCode(roomCode)) {
+        setCodeError("Escribe un código válido de 4 letras o números.");
+        return;
+      }
+      setCodeError(null);
+      setSubmitting(true);
+      try {
+        const result = await joinRoomSpectator(roomCode);
+        if (!result.ok) {
+          setSubmitError(result.message);
+          return;
+        }
+        router.push(`/room/${result.data.code}`);
+      } finally {
+        setSubmitting(false);
+      }
+      return;
+    }
 
     const nextNameError = validateDisplayName(displayName);
     setNameError(nextNameError);
@@ -83,7 +111,7 @@ export function HomeEntryForms({
       <div
         role="tablist"
         aria-label="Modo de entrada"
-        className="mt-4 grid grid-cols-2 gap-2 rounded-xl bg-slate-100 p-1"
+        className="mt-4 grid grid-cols-3 gap-1.5 rounded-xl bg-slate-100 p-1"
       >
         <button
           type="button"
@@ -95,15 +123,16 @@ export function HomeEntryForms({
             setCodeError(null);
             setSubmitError(null);
           }}
-          className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold transition-all duration-200 ${
+          className={`inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-xs font-semibold transition-all duration-200 sm:text-sm ${
             mode === "create"
               ? "bg-surface text-primary shadow-xs"
               : "text-slate-600 hover:text-slate-900"
           }`}
         >
-          <PlusCircle className="h-4 w-4" aria-hidden="true" />
-          <span>Crear sala</span>
+          <PlusCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>Crear</span>
         </button>
+
         <button
           type="button"
           role="tab"
@@ -113,34 +142,62 @@ export function HomeEntryForms({
             setMode("join");
             setSubmitError(null);
           }}
-          className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold transition-all duration-200 ${
+          className={`inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-xs font-semibold transition-all duration-200 sm:text-sm ${
             mode === "join"
               ? "bg-surface text-primary shadow-xs"
               : "text-slate-600 hover:text-slate-900"
           }`}
         >
-          <Users className="h-4 w-4" aria-hidden="true" />
+          <Users className="h-4 w-4 shrink-0" aria-hidden="true" />
           <span>Unirse</span>
+        </button>
+
+        <button
+          type="button"
+          role="tab"
+          aria-selected={mode === "tv"}
+          disabled={submitting}
+          onClick={() => {
+            setMode("tv");
+            setNameError(null);
+            setSubmitError(null);
+          }}
+          className={`inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-xs font-semibold transition-all duration-200 sm:text-sm ${
+            mode === "tv"
+              ? "bg-surface text-primary shadow-xs"
+              : "text-slate-600 hover:text-slate-900"
+          }`}
+        >
+          <Tv className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>Modo TV</span>
         </button>
       </div>
 
       <form onSubmit={handleSubmit} className="mt-5" noValidate>
-        <FormField
-          id="player-display-name"
-          label="Tu apodo"
-          value={displayName}
-          maxLength={MAX_DISPLAY_NAME_LENGTH}
-          autoComplete="nickname"
-          placeholder="Ej. Sofía"
-          disabled={submitting}
-          error={nameError}
-          onChange={(e) => {
-            setDisplayName(e.target.value);
-            if (nameError) setNameError(null);
-          }}
-        />
+        {mode !== "tv" ? (
+          <FormField
+            id="player-display-name"
+            label="Tu apodo"
+            value={displayName}
+            maxLength={MAX_DISPLAY_NAME_LENGTH}
+            autoComplete="nickname"
+            placeholder="Ej. Sofía"
+            disabled={submitting}
+            error={nameError}
+            onChange={(e) => {
+              setDisplayName(e.target.value);
+              if (nameError) setNameError(null);
+            }}
+          />
+        ) : (
+          <p className="mb-4 rounded-xl border border-indigo-100 bg-indigo-50/60 p-3 text-xs leading-relaxed text-slate-700">
+            Abre esta opción en una laptop o televisión para proyectar el código
+            de invitación, el avance de las rondas, la presentación de libretas
+            y el podio ganador sin ocupar un asiento de jugador.
+          </p>
+        )}
 
-        {mode === "join" ? (
+        {mode === "join" || mode === "tv" ? (
           <FormField
             id="room-code-input"
             label="Código de la sala"
@@ -152,7 +209,7 @@ export function HomeEntryForms({
             placeholder="Ej. HK7M"
             disabled={submitting}
             error={codeError}
-            helperText="Pide el código de 4 caracteres a quien creó la sala."
+            helperText="Escribe el código de 4 caracteres de la sala."
             className="font-mono text-lg uppercase tracking-widest"
             onChange={(e) => {
               setRoomCode(normalizeRoomCode(e.target.value));
@@ -211,10 +268,14 @@ export function HomeEntryForms({
             {submitting
               ? mode === "create"
                 ? "Creando sala..."
-                : "Entrando a la sala..."
+                : mode === "tv"
+                  ? "Conectando pantalla..."
+                  : "Entrando a la sala..."
               : mode === "create"
                 ? "Crear sala nueva"
-                : "Entrar a la sala"}
+                : mode === "tv"
+                  ? "Abrir pantalla de sala"
+                  : "Entrar a la sala"}
           </span>
           <ArrowRight className="h-4 w-4" aria-hidden="true" />
         </Button>
@@ -222,4 +283,3 @@ export function HomeEntryForms({
     </section>
   );
 }
-

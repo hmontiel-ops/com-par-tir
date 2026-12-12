@@ -1,6 +1,9 @@
 export type RoomStatus = "lobby" | "playing" | "revealing" | "finished";
+export type RevealStage = "showing" | "voting" | "results";
+export type PromptCategory = "all" | "mexico" | "pop" | "absurd";
 export type PageType = "prompt" | "drawing" | "guess";
 export type RoundTimerSeconds = 45 | 60 | 90 | 120;
+export type DrawingActionKind = "stroke" | "fill";
 
 export const MIN_PLAYERS = 3;
 export const MAX_PLAYERS = 12;
@@ -20,10 +23,39 @@ export const TIMER_OPTIONS: ReadonlyArray<{
   { value: 120, label: "120 s" },
 ];
 
+export const PROMPT_CATEGORY_OPTIONS: ReadonlyArray<{
+  value: PromptCategory;
+  label: string;
+  description: string;
+}> = [
+  {
+    value: "all",
+    label: "Todo vale",
+    description: "Mezcla clásica de todas las categorías",
+  },
+  {
+    value: "mexico",
+    label: "Comida y México",
+    description: "Tacos, luchadores, ajolotes y tradiciones",
+  },
+  {
+    value: "pop",
+    label: "Cultura pop",
+    description: "Películas, superhéroes, magia y ciencia ficción",
+  },
+  {
+    value: "absurd",
+    label: "Situaciones absurdas",
+    description: "Animales y objetos haciendo cosas imposibles",
+  },
+];
+
 export interface RoomRecord {
   id: string;
   code: string;
   status: RoomStatus;
+  reveal_stage: RevealStage;
+  prompt_category: PromptCategory;
   host_user_id: string;
   current_round: number;
   total_rounds: number;
@@ -44,10 +76,13 @@ export interface PlayerRecord {
   seat_index: number;
   is_active: boolean;
   last_submitted_round: number;
+  has_voted: boolean;
+  wins_count: number;
   joined_at: string;
 }
 
 export interface DrawingStroke {
+  kind?: DrawingActionKind;
   color: string;
   width: number;
   points: Array<[number, number]>;
@@ -68,11 +103,19 @@ export interface RoomMembershipResult {
   rejoined?: boolean;
 }
 
+export interface SpectatorJoinResult {
+  room_id: string;
+  code: string;
+  spectator_id: string;
+  rejoined?: boolean;
+}
+
 export interface RoomSnapshot {
   room: RoomRecord;
   players: PlayerRecord[];
   currentUserId: string;
-  currentPlayer: PlayerRecord;
+  currentPlayer: PlayerRecord | null;
+  isSpectator: boolean;
 }
 
 export interface NotebookPageRecord {
@@ -118,7 +161,20 @@ export interface RevealNotebookEntry {
 
 export interface AdvanceRevealResult {
   status: RoomStatus;
+  reveal_stage: RevealStage;
   reveal_notebook_index: number;
   reveal_page_index: number;
 }
 
+export interface NotebookVoteRecord {
+  id: string;
+  room_id: string;
+  voter_player_id: string;
+  notebook_id: string;
+  created_at: string;
+}
+
+export interface CastVoteResult {
+  voted_notebook_id: string;
+  finalized: boolean;
+}

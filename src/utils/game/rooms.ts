@@ -3,15 +3,19 @@ import { createBrowserSupabaseClient } from "@/utils/supabase/client";
 import { getAssignedNotebookIndex } from "./rotation";
 import type {
   AdvanceRevealResult,
+  CastVoteResult,
   DrawingPayload,
   NotebookPageRecord,
   NotebookRecord,
+  NotebookVoteRecord,
   PlayerRecord,
+  PromptCategory,
   RoomMembershipResult,
   RoomRecord,
   RoomSnapshot,
   RoundTimerSeconds,
   SkipPlayerResult,
+  SpectatorJoinResult,
   SubmitTurnResult,
 } from "./types";
 
@@ -20,16 +24,18 @@ export type ActionResult<T> =
   | { ok: false; message: string };
 
 const ROOM_COLUMNS =
-  "id, code, status, host_user_id, current_round, total_rounds, round_timer_seconds, round_started_at, reveal_notebook_index, reveal_page_index, expires_at, created_at, updated_at";
+  "id, code, status, reveal_stage, prompt_category, host_user_id, current_round, total_rounds, round_timer_seconds, round_started_at, reveal_notebook_index, reveal_page_index, expires_at, created_at, updated_at";
 
 const PLAYER_COLUMNS =
-  "id, room_id, user_id, display_name, seat_index, is_active, last_submitted_round, joined_at";
+  "id, room_id, user_id, display_name, seat_index, is_active, last_submitted_round, has_voted, wins_count, joined_at";
 
 const PAGE_COLUMNS =
   "id, notebook_id, room_id, round_number, author_player_id, page_type, text_content, drawing_payload, is_skipped, created_at";
 
 const NOTEBOOK_COLUMNS =
   "id, room_id, owner_player_id, notebook_index, created_at";
+
+const VOTE_COLUMNS = "id, room_id, voter_player_id, notebook_id, created_at";
 
 export async function createRoom(
   displayName: string,
@@ -81,10 +87,57 @@ export async function joinRoom(
   return { ok: true, data: data as RoomMembershipResult };
 }
 
+export async function joinRoomSpectator(
+  code: string,
+): Promise<ActionResult<SpectatorJoinResult>> {
+  const session = await ensureAnonymousSession();
+  if (!session.ok) {
+    return session;
+  }
+
+  const supabase = createBrowserSupabaseClient();
+  const { data, error } = await supabase.rpc("join_room_spectator", {
+    p_code: code.trim().toUpperCase(),
+  });
+
+  if (error || !data) {
+    return {
+      ok: false,
+      message:
+        error?.message ?? "No se pudo abrir el modo pantalla para esta sala.",
+    };
+  }
+
+  return { ok: true, data: data as SpectatorJoinResult };
+}
+
+export async function leaveRoomSpectator(
+  roomId: string,
+): Promise<ActionResult<{ room_deleted: boolean; left: boolean }>> {
+  const supabase = createBrowserSupabaseClient();
+  const { data, error } = await supabase.rpc("leave_room_spectator", {
+    p_room_id: roomId,
+  });
+
+  if (error || !data) {
+    return {
+      ok: false,
+      message: error?.message ?? "No se pudo cerrar el modo pantalla.",
+    };
+  }
+
+  return {
+    ok: true,
+    data: data as { room_deleted: boolean; left: boolean },
+  };
+}
+
 export async function updateRoomSettings(
   roomId: string,
   roundTimerSeconds: RoundTimerSeconds | null,
-): Promise<ActionResult<{ room_id: string; round_timer_seconds: RoundTimerSeconds | null }>> {
+): Promise<
+  ActionResult<{ room_id: string; round_timer_seconds: RoundTimerSeconds | null }>
+> {
   const supabase = createBrowserSupabaseClient();
   const { data, error } = await supabase.rpc("update_room_settings", {
     p_room_id: roomId,
@@ -100,11 +153,40 @@ export async function updateRoomSettings(
 
   return {
     ok: true,
-    data: data as { room_id: string; round_timer_seconds: RoundTimerSeconds | null },
+    data: data as {
+      room_id: string;
+      round_timer_seconds: RoundTimerSeconds | null;
+    },
   };
 }
 
-export async function startGame(roomId: string): Promise<ActionResult<{ room_id: string }>> {
+export async function updateRoomPromptCategory(
+  roomId: string,
+  promptCategory: PromptCategory,
+): Promise<ActionResult<{ room_id: string; prompt_category: PromptCategory }>> {
+  const supabase = createBrowserSupabaseClient();
+  const { data, error } = await supabase.rpc("update_room_prompt_category", {
+    p_room_id: roomId,
+    p_prompt_category: promptCategory,
+  });
+
+  if (error || !data) {
+    return {
+      ok: false,
+      message:
+        error?.message ?? "No se pudo actualizar el paquete de palabras.",
+    };
+  }
+
+  return {
+    ok: true,
+    data: data as { room_id: string; prompt_category: PromptCategory },
+  };
+}
+
+export async function startGame(
+  roomId: string,
+): Promise<ActionResult<{ room_id: string }>> {
   const supabase = createBrowserSupabaseClient();
   const { data, error } = await supabase.rpc("start_game", {
     p_room_id: roomId,
@@ -195,7 +277,35 @@ export async function fetchRoomSnapshotByCode(
   const players = (playersData ?? []) as PlayerRecord[];
   const currentPlayer = players.find((p) => p.user_id === authData.user.id);
 
-  if (!currentPlayer) {
+  if (currentPlayer) {
+    return {
+      ok: true,
+      data: {
+        room,
+        players,
+        currentUserId: authData.user.id,
+        currentPlayer,
+        isSpectator: false,
+      },
+    };
+  }
+
+  const { data: spectatorData, error: spectatorError } = await supabase
+    .from("room_spectators")
+    .select("id, room_id, user_id, is_active")
+    .eq("room_id", room.id)
+    .eq("user_id", authData.user.id)
+    .eq("is_active", true)
+    .maybeSingle();
+
+  if (spectatorError) {
+    return {
+      ok: false,
+      message: `Error al verificar modo pantalla en Supabase: ${spectatorError.message}`,
+    };
+  }
+
+  if (!spectatorData) {
     return {
       ok: false,
       message: "No apareces registrado en esta sala.",
@@ -208,7 +318,8 @@ export async function fetchRoomSnapshotByCode(
       room,
       players,
       currentUserId: authData.user.id,
-      currentPlayer,
+      currentPlayer: null,
+      isSpectator: true,
     },
   };
 }
@@ -323,11 +434,6 @@ export interface RawRevealNotebook {
   pages: NotebookPageRecord[];
 }
 
-/**
- * Loads all immutable notebooks and pages for a room in `revealing` or
- * `finished` state in two parallel flat queries (zero N+1), independent of
- * player roster re-renders so host page steps trigger zero extra DB queries.
- */
 export async function fetchRevealNotebooks(
   roomId: string,
 ): Promise<ActionResult<RawRevealNotebook[]>> {
@@ -385,6 +491,27 @@ export async function fetchRevealNotebooks(
   return { ok: true, data: entries };
 }
 
+export async function fetchNotebookVotes(
+  roomId: string,
+): Promise<ActionResult<NotebookVoteRecord[]>> {
+  const supabase = createBrowserSupabaseClient();
+  const { data, error } = await supabase
+    .from("notebook_votes")
+    .select(VOTE_COLUMNS)
+    .eq("room_id", roomId)
+    .order("created_at", { ascending: true })
+    .order("id", { ascending: true });
+
+  if (error) {
+    return {
+      ok: false,
+      message: `Error al consultar los votos en Supabase: ${error.message}`,
+    };
+  }
+
+  return { ok: true, data: (data ?? []) as NotebookVoteRecord[] };
+}
+
 export async function advanceReveal(
   roomId: string,
   direction: "next" | "prev",
@@ -405,6 +532,100 @@ export async function advanceReveal(
   return { ok: true, data: data as AdvanceRevealResult };
 }
 
+export async function setRevealNotebook(
+  roomId: string,
+  notebookIndex: number,
+): Promise<ActionResult<AdvanceRevealResult>> {
+  const supabase = createBrowserSupabaseClient();
+  const { data, error } = await supabase.rpc("set_reveal_notebook", {
+    p_room_id: roomId,
+    p_notebook_index: notebookIndex,
+  });
+
+  if (error || !data) {
+    return {
+      ok: false,
+      message: error?.message ?? "No se pudo cambiar de libreta.",
+    };
+  }
+
+  return { ok: true, data: data as AdvanceRevealResult };
+}
+
+export async function startVoting(
+  roomId: string,
+): Promise<
+  ActionResult<{ room_id: string; status: "revealing"; reveal_stage: "voting" }>
+> {
+  const supabase = createBrowserSupabaseClient();
+  const { data, error } = await supabase.rpc("start_voting", {
+    p_room_id: roomId,
+  });
+
+  if (error || !data) {
+    return {
+      ok: false,
+      message: error?.message ?? "No se pudo iniciar la votación.",
+    };
+  }
+
+  return {
+    ok: true,
+    data: data as {
+      room_id: string;
+      status: "revealing";
+      reveal_stage: "voting";
+    },
+  };
+}
+
+export async function castNotebookVote(
+  roomId: string,
+  notebookId: string,
+): Promise<ActionResult<CastVoteResult>> {
+  const supabase = createBrowserSupabaseClient();
+  const { data, error } = await supabase.rpc("cast_notebook_vote", {
+    p_room_id: roomId,
+    p_notebook_id: notebookId,
+  });
+
+  if (error || !data) {
+    return {
+      ok: false,
+      message: error?.message ?? "No se pudo registrar tu voto.",
+    };
+  }
+
+  return { ok: true, data: data as CastVoteResult };
+}
+
+export async function finishVoting(
+  roomId: string,
+): Promise<
+  ActionResult<{ room_id: string; status: "finished"; reveal_stage: "results" }>
+> {
+  const supabase = createBrowserSupabaseClient();
+  const { data, error } = await supabase.rpc("finish_voting", {
+    p_room_id: roomId,
+  });
+
+  if (error || !data) {
+    return {
+      ok: false,
+      message: error?.message ?? "No se pudo cerrar la votación.",
+    };
+  }
+
+  return {
+    ok: true,
+    data: data as {
+      room_id: string;
+      status: "finished";
+      reveal_stage: "results";
+    },
+  };
+}
+
 export async function resetRoomToLobby(
   roomId: string,
 ): Promise<ActionResult<{ room_id: string; status: "lobby" }>> {
@@ -422,4 +643,3 @@ export async function resetRoomToLobby(
 
   return { ok: true, data: data as { room_id: string; status: "lobby" } };
 }
-

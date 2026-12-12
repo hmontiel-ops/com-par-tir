@@ -63,6 +63,7 @@ One wrapper per external dependency. Using the underlying primitive directly is 
 | Route access allowlist | `src/utils/auth/routes.ts` *(used by `src/proxy.ts`)* | duplicating public path checks |
 | Outbound HTTP | `src/utils/http/client.ts` *(wrapper with timeout and retries)* | bare `fetch` to an external host |
 | QR code generation | `src/utils/game/qr.ts` *(declarative matrix wrapper over `qrcode`)* | importing `qrcode` inline or using `dangerouslySetInnerHTML` |
+| Sound & haptic cues | `src/utils/game/sound.ts` *(muteable Web Audio + `navigator.vibrate` wrapper)* | constructing `AudioContext` or calling `navigator.vibrate` inline |
 | *(each external API / LLM)* | *(its wrapper)* | building URLs or payloads at the call site |
 
 ## Project Rules

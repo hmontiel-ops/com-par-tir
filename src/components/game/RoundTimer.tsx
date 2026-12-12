@@ -2,11 +2,13 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Clock } from "lucide-react";
+import { playCountdownTick } from "@/utils/game/sound";
 
 export interface RoundTimerProps {
   roundStartedAt: string | null;
   durationSeconds: number | null;
   disabled?: boolean;
+  muteTicks?: boolean;
   onExpire?: () => void;
 }
 
@@ -36,12 +38,14 @@ export function RoundTimer({
   roundStartedAt,
   durationSeconds,
   disabled = false,
+  muteTicks = false,
   onExpire,
 }: RoundTimerProps): ReactNode {
   const [remaining, setRemaining] = useState<number | null>(() =>
     computeRemainingSeconds(roundStartedAt, durationSeconds),
   );
   const firedRef = useRef(false);
+  const lastSoundSecondRef = useRef<number | null>(null);
   const onExpireRef = useRef(onExpire);
 
   useEffect(() => {
@@ -57,6 +61,18 @@ export function RoundTimer({
       const next = computeRemainingSeconds(roundStartedAt, durationSeconds);
       setRemaining(next);
 
+      if (
+        next !== null &&
+        next > 0 &&
+        next <= 10 &&
+        !disabled &&
+        !muteTicks &&
+        lastSoundSecondRef.current !== next
+      ) {
+        lastSoundSecondRef.current = next;
+        playCountdownTick(next <= 3);
+      }
+
       if (next === 0 && !disabled && !firedRef.current) {
         firedRef.current = true;
         onExpireRef.current?.();
@@ -66,7 +82,7 @@ export function RoundTimer({
     tick();
     const interval = window.setInterval(tick, 250);
     return () => window.clearInterval(interval);
-  }, [roundStartedAt, durationSeconds, disabled]);
+  }, [roundStartedAt, durationSeconds, disabled, muteTicks]);
 
   if (remaining === null) {
     return null;
@@ -90,4 +106,3 @@ export function RoundTimer({
     </div>
   );
 }
-

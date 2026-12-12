@@ -27,8 +27,10 @@ import { buildDrawingPayload, isDrawingEmpty } from "@/utils/game/drawing";
 import { pickRandomPrompt } from "@/utils/game/prompts";
 import { fetchAssignedPreviousPage, submitTurn } from "@/utils/game/rooms";
 import { getExpectedPageType } from "@/utils/game/rotation";
+import { playSubmitChime } from "@/utils/game/sound";
 import {
   MAX_TEXT_CONTENT_LENGTH,
+  PROMPT_CATEGORY_OPTIONS,
   type DrawingStroke,
   type NotebookPageRecord,
   type PlayerRecord,
@@ -55,8 +57,12 @@ export function RoomPlayingView({
     !currentPlayer.is_active ||
     currentPlayer.last_submitted_round >= room.current_round;
 
-  const [previousPage, setPreviousPage] = useState<NotebookPageRecord | null>(null);
-  const [prevLoading, setPrevLoading] = useState(room.current_round > 0 && !hasSubmitted);
+  const [previousPage, setPreviousPage] = useState<NotebookPageRecord | null>(
+    null,
+  );
+  const [prevLoading, setPrevLoading] = useState(
+    room.current_round > 0 && !hasSubmitted,
+  );
   const [prevError, setPrevError] = useState<string | null>(null);
 
   const [textInput, setTextInput] = useState("");
@@ -100,7 +106,12 @@ export function RoomPlayingView({
 
     setPreviousPage(result.data);
     setPrevLoading(false);
-  }, [room.id, room.current_round, room.total_rounds, currentPlayer.seat_index]);
+  }, [
+    room.id,
+    room.current_round,
+    room.total_rounds,
+    currentPlayer.seat_index,
+  ]);
 
   useEffect(() => {
     if (room.current_round <= 0 || hasSubmitted) {
@@ -134,7 +145,11 @@ export function RoomPlayingView({
   ]);
 
   function handleSuggestPrompt(): void {
-    const suggestion = pickRandomPrompt(seenPromptsRef.current);
+    const suggestion = pickRandomPrompt(
+      seenPromptsRef.current,
+      Math.random,
+      room.prompt_category,
+    );
     seenPromptsRef.current.add(suggestion);
     setTextInput(suggestion);
     setFieldError(null);
@@ -157,7 +172,11 @@ export function RoomPlayingView({
         }
         clean =
           pageType === "prompt"
-            ? pickRandomPrompt(seenPromptsRef.current)
+            ? pickRandomPrompt(
+                seenPromptsRef.current,
+                Math.random,
+                room.prompt_category,
+              )
             : "Tiempo agotado";
       }
 
@@ -176,6 +195,7 @@ export function RoomPlayingView({
           setSubmitError(result.message);
           return;
         }
+        playSubmitChime();
         toast.success(
           isAutoExpire ? "Tiempo agotado: turno enviado." : "¡Turno enviado!",
         );
@@ -184,7 +204,7 @@ export function RoomPlayingView({
         setSubmitting(false);
       }
     },
-    [pageType, room.id, onRefresh],
+    [pageType, room.id, room.prompt_category, onRefresh],
   );
 
   const executeDrawingSubmit = useCallback(
@@ -216,6 +236,7 @@ export function RoomPlayingView({
           setSubmitError(result.message);
           return;
         }
+        playSubmitChime();
         toast.success(
           isAutoExpire ? "Tiempo agotado: dibujo enviado." : "¡Dibujo enviado!",
         );
@@ -261,6 +282,10 @@ export function RoomPlayingView({
       : pageType === "drawing"
         ? "Hora de dibujar"
         : "Adivina el dibujo";
+
+  const activeThemeLabel =
+    PROMPT_CATEGORY_OPTIONS.find((opt) => opt.value === room.prompt_category)
+      ?.label ?? "Todo vale";
 
   return (
     <section className="space-y-4">
@@ -322,15 +347,20 @@ export function RoomPlayingView({
           className="rounded-xl border border-slate-100 bg-surface p-6 shadow-sm"
           noValidate
         >
-          <div className="flex items-center gap-2">
-            <Sparkles className="h-5 w-5 text-accent" aria-hidden="true" />
-            <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-              Inicia tu libreta
-            </h1>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Sparkles className="h-5 w-5 text-accent" aria-hidden="true" />
+              <h1 className="text-2xl font-bold tracking-tight text-slate-900">
+                Inicia tu libreta
+              </h1>
+            </div>
+            <span className="rounded-full bg-indigo-50 px-2.5 py-1 text-xs font-semibold text-primary">
+              Tema: {activeThemeLabel}
+            </span>
           </div>
           <p className="mt-1 text-sm text-slate-600">
             Escribe una palabra o frase graciosa que alguien más tendrá que
-            dibujar, o pide una sugerencia al azar.
+            dibujar, o pide una sugerencia del paquete elegido.
           </p>
 
           <div className="mt-4">
@@ -392,7 +422,9 @@ export function RoomPlayingView({
               <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Dibuja esto</span>
             </div>
-            {previousPage && !previousPage.is_skipped && previousPage.text_content ? (
+            {previousPage &&
+            !previousPage.is_skipped &&
+            previousPage.text_content ? (
               <h1 className="mt-2 text-2xl font-bold tracking-tight text-slate-900">
                 {previousPage.text_content}
               </h1>

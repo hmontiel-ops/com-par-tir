@@ -13,23 +13,30 @@ import {
   BookOpen,
   ChevronLeft,
   ChevronRight,
-  Download,
   RefreshCw,
   RotateCcw,
-  Sparkles,
+  Share2,
+  Trophy,
+  Vote,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
+import { InstagramShareModal } from "@/components/game/InstagramShareModal";
 import { RevealPageCard } from "@/components/game/RevealPageCard";
-import { downloadNotebookComic } from "@/utils/game/comicExport";
+import { RoomVotingView } from "@/components/game/RoomVotingView";
 import {
   advanceReveal,
+  fetchNotebookVotes,
   fetchRevealNotebooks,
   resetRoomToLobby,
+  setRevealNotebook,
+  startVoting,
   type RawRevealNotebook,
 } from "@/utils/game/rooms";
+import { playRevealFlipSound } from "@/utils/game/sound";
 import type {
+  NotebookVoteRecord,
   PlayerRecord,
   RevealNotebookEntry,
   RoomRecord,
@@ -38,28 +45,40 @@ import type {
 export interface RoomRevealViewProps {
   room: RoomRecord;
   players: readonly PlayerRecord[];
+  currentPlayer: PlayerRecord | null;
   isHost: boolean;
+  isSpectator: boolean;
   onRefresh: () => Promise<void>;
 }
 
 export function RoomRevealView({
   room,
   players,
+  currentPlayer,
   isHost,
+  isSpectator,
   onRefresh,
 }: RoomRevealViewProps): ReactNode {
   const [rawNotebooks, setRawNotebooks] = useState<RawRevealNotebook[] | null>(
     null,
   );
+  const [votes, setVotes] = useState<NotebookVoteRecord[]>([]);
+  const [votesError, setVotesError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [navBusy, setNavBusy] = useState(false);
-  const [exporting, setExporting] = useState(false);
-  const [selectedFinishedIdx, setSelectedFinishedIdx] = useState(0);
+  const [startingVote, setStartingVote] = useState(false);
+  const [selectedFinishedIdx, setSelectedFinishedIdx] = useState<number | null>(
+    null,
+  );
+  const [shareEntry, setShareEntry] = useState<RevealNotebookEntry | null>(
+    null,
+  );
   const [resetModalOpen, setResetModalOpen] = useState(false);
   const [resetting, setResetting] = useState(false);
 
   const bottomRef = useRef<HTMLDivElement | null>(null);
+  const prevStepKeyRef = useRef<string | null>(null);
 
   const playerNameById = useMemo(
     () => new Map(players.map((p) => [p.id, p.display_name])),
@@ -106,12 +125,86 @@ export function RoomRevealView({
     };
   }, [room.id]);
 
-  // Smoothly scroll to the newly revealed page when host steps forward
+  const isFinished = room.status === "finished";
+
+  const loadResultsVotes = useCallback(async (): Promise<void> => {
+    setVotesError(null);
+    const res = await fetchNotebookVotes(room.id);
+    if (!res.ok) {
+      setVotesError(res.message);
+      return;
+    }
+    setVotes(res.data);
+  }, [room.id]);
+
   useEffect(() => {
-    if (room.status === "revealing" && entries && entries.length > 0) {
+    if (!isFinished) return;
+    let active = true;
+    void fetchNotebookVotes(room.id).then((res) => {
+      if (!active) return;
+      if (!res.ok) {
+        setVotesError(res.message);
+        return;
+      }
+      setVotes(res.data);
+    });
+    return () => {
+      active = false;
+    };
+  }, [isFinished, room.id]);
+
+  useEffect(() => {
+    if (
+      room.status === "revealing" &&
+      room.reveal_stage === "showing" &&
+      entries &&
+      entries.length > 0
+    ) {
+      const stepKey = `${room.reveal_notebook_index}:${room.reveal_page_index}`;
+      if (
+        prevStepKeyRef.current !== null &&
+        prevStepKeyRef.current !== stepKey
+      ) {
+        playRevealFlipSound();
+      }
+      prevStepKeyRef.current = stepKey;
       bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
     }
-  }, [room.status, room.reveal_notebook_index, room.reveal_page_index, entries]);
+  }, [
+    room.status,
+    room.reveal_stage,
+    room.reveal_notebook_index,
+    room.reveal_page_index,
+    entries,
+  ]);
+
+  const voteCountByNotebookId = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const v of votes) {
+      map.set(v.notebook_id, (map.get(v.notebook_id) ?? 0) + 1);
+    }
+    return map;
+  }, [votes]);
+
+  const topVoteCount = useMemo(() => {
+    let max = 0;
+    for (const count of voteCountByNotebookId.values()) {
+      if (count > max) max = count;
+    }
+    return max;
+  }, [voteCountByNotebookId]);
+
+  const winningEntries = useMemo(() => {
+    if (!entries || topVoteCount <= 0) return [];
+    return entries.filter(
+      (e) => (voteCountByNotebookId.get(e.notebook.id) ?? 0) === topVoteCount,
+    );
+  }, [entries, topVoteCount, voteCountByNotebookId]);
+
+  const winningNotebookIds = useMemo(
+    () => new Set(winningEntries.map((e) => e.notebook.id)),
+    [winningEntries],
+  );
 
   async function handleStep(direction: "next" | "prev"): Promise<void> {
     if (navBusy) return;
@@ -128,20 +221,33 @@ export function RoomRevealView({
     }
   }
 
-  async function handleDownloadComic(entry: RevealNotebookEntry): Promise<void> {
-    if (exporting) return;
-    setExporting(true);
+  async function handleJumpNotebook(notebookIdx: number): Promise<void> {
+    if (navBusy) return;
+    setNavBusy(true);
     try {
-      await downloadNotebookComic(entry, room.code, playerNameById);
-      toast.success(`Libreta de ${entry.ownerName} guardada como imagen.`);
-    } catch (error) {
-      toast.error(
-        error instanceof Error
-          ? error.message
-          : "No se pudo descargar la tira de imágenes.",
-      );
+      const result = await setRevealNotebook(room.id, notebookIdx);
+      if (!result.ok) {
+        toast.error(result.message);
+        return;
+      }
+      await onRefresh();
     } finally {
-      setExporting(false);
+      setNavBusy(false);
+    }
+  }
+
+  async function handleStartVoting(): Promise<void> {
+    if (startingVote || navBusy) return;
+    setStartingVote(true);
+    try {
+      const result = await startVoting(room.id);
+      if (!result.ok) {
+        toast.error(result.message);
+        return;
+      }
+      await onRefresh();
+    } finally {
+      setStartingVote(false);
     }
   }
 
@@ -155,7 +261,7 @@ export function RoomRevealView({
         return;
       }
       setResetModalOpen(false);
-      toast.success("¡Sala lista para una nueva partida!");
+      toast.success("¡Sala lista para la siguiente partida!");
       await onRefresh();
     } finally {
       setResetting(false);
@@ -205,9 +311,31 @@ export function RoomRevealView({
     );
   }
 
-  const isFinished = room.status === "finished";
+  if (room.status === "revealing" && room.reveal_stage === "voting") {
+    return (
+      <RoomVotingView
+        room={room}
+        players={players}
+        currentPlayer={currentPlayer}
+        isHost={isHost}
+        isSpectator={isSpectator}
+        entries={entries}
+        onRefresh={onRefresh}
+      />
+    );
+  }
+
+  const defaultWinnerIdx =
+    winningEntries.length > 0
+      ? Math.max(
+          0,
+          entries.findIndex(
+            (e) => e.notebook.id === winningEntries[0].notebook.id,
+          ),
+        )
+      : 0;
   const activeNotebookIdx = isFinished
-    ? Math.min(selectedFinishedIdx, entries.length - 1)
+    ? Math.min(selectedFinishedIdx ?? defaultWinnerIdx, entries.length - 1)
     : Math.min(room.reveal_notebook_index, entries.length - 1);
   const activeEntry = entries[activeNotebookIdx];
   const visiblePages = isFinished
@@ -225,36 +353,43 @@ export function RoomRevealView({
     !isFinished &&
     room.reveal_notebook_index === 0 &&
     room.reveal_page_index === 0;
+  const atVeryEnd =
+    !isFinished &&
+    activeNotebookIdx >= entries.length - 1 &&
+    room.reveal_page_index >= activeEntry.pages.length - 1;
 
   const nextLabel =
     room.reveal_page_index + 1 < activeEntry.pages.length
       ? "Siguiente página"
-      : room.reveal_notebook_index + 1 < entries.length
-        ? "Siguiente libreta"
-        : "Ver resumen final";
+      : "Siguiente libreta";
 
   return (
-    <div className="space-y-6 pb-24">
+    <div className="space-y-6 pb-28">
       {isFinished ? (
         <section
-          aria-labelledby="fin-partida"
-          className="rounded-xl border border-indigo-100 bg-surface p-6 shadow-sm"
+          aria-labelledby="podio-ganador"
+          className="rounded-xl border border-orange-200 bg-surface p-6 shadow-sm"
         >
-          <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex flex-wrap items-start justify-between gap-4">
             <div className="min-w-0 flex-1">
-              <div className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-widest text-accent">
-                <Sparkles className="h-4 w-4" aria-hidden="true" />
-                <span>¡Partida terminada!</span>
+              <div className="inline-flex items-center gap-1.5 rounded-full bg-orange-50 px-3 py-1 text-xs font-semibold uppercase tracking-widest text-orange-700">
+                <Trophy className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Resultado de la votación</span>
               </div>
               <h1
-                id="fin-partida"
-                className="mt-1 text-2xl font-bold tracking-tight text-slate-900"
+                id="podio-ganador"
+                className="mt-2 text-2xl font-bold tracking-tight text-slate-900"
               >
-                Galería completa de libretas
+                {winningEntries.length === 1
+                  ? `¡Ganó la libreta de ${winningEntries[0].ownerName}!`
+                  : winningEntries.length > 1
+                    ? `¡Empate ganador: ${winningEntries.map((w) => w.ownerName).join(" y ")}!`
+                    : "Galería final de libretas"}
               </h1>
               <p className="mt-1 text-sm text-slate-600">
-                Explora cualquier libreta y guarda tus favoritas como imagen
-                para compartirlas.
+                {winningEntries.length > 0
+                  ? `Elegida por el grupo con ${topVoteCount} ${topVoteCount === 1 ? "voto" : "votos"}. Explora cualquier libreta o publícala en Instagram.`
+                  : "Se cerró la votación sin votos registrados. Explora todas las libretas abajo."}
               </p>
             </div>
 
@@ -266,10 +401,25 @@ export function RoomRevealView({
                 className="w-full sm:w-auto"
               >
                 <RotateCcw className="h-4 w-4" aria-hidden="true" />
-                <span>Jugar otra vez</span>
+                <span>Siguiente partida</span>
               </Button>
             ) : null}
           </div>
+
+          {votesError ? (
+            <div
+              role="alert"
+              className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-800"
+            >
+              <span>{votesError}</span>
+              <Button
+                variant="secondary"
+                onClick={() => void loadResultsVotes()}
+              >
+                Reintentar votos
+              </Button>
+            </div>
+          ) : null}
 
           <div
             role="tablist"
@@ -278,6 +428,9 @@ export function RoomRevealView({
           >
             {entries.map((entry, idx) => {
               const selected = idx === activeNotebookIdx;
+              const entryVotes =
+                voteCountByNotebookId.get(entry.notebook.id) ?? 0;
+              const isWinnerTab = winningNotebookIds.has(entry.notebook.id);
               return (
                 <button
                   key={entry.notebook.id}
@@ -285,13 +438,22 @@ export function RoomRevealView({
                   role="tab"
                   aria-selected={selected}
                   onClick={() => setSelectedFinishedIdx(idx)}
-                  className={`min-h-11 rounded-xl border px-3.5 py-2 text-sm font-semibold transition-all duration-200 ${
+                  className={`inline-flex min-h-11 items-center gap-1.5 rounded-xl border px-3.5 py-2 text-sm font-semibold transition-all duration-200 ${
                     selected
                       ? "border-primary bg-indigo-50 text-primary"
                       : "border-slate-200 bg-surface text-slate-700 hover:bg-slate-50"
                   }`}
                 >
-                  {entry.ownerName}
+                  {isWinnerTab ? (
+                    <Trophy
+                      className="h-3.5 w-3.5 text-accent"
+                      aria-hidden="true"
+                    />
+                  ) : null}
+                  <span>{entry.ownerName}</span>
+                  <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-600">
+                    {entryVotes}
+                  </span>
                 </button>
               );
             })}
@@ -317,8 +479,37 @@ export function RoomRevealView({
             </span>
           </div>
           <p className="mt-1 text-sm text-slate-600">
-            Página {visiblePages.length} de {activeEntry.pages.length}
+            Página {visiblePages.length} de {activeEntry.pages.length} • Todos
+            ven esta misma pantalla en vivo
           </p>
+
+          {isHost ? (
+            <div
+              role="group"
+              aria-label="Cambiar de libreta en vivo"
+              className="mt-4 flex flex-wrap gap-1.5"
+            >
+              {entries.map((entry, idx) => {
+                const current = idx === activeNotebookIdx;
+                return (
+                  <button
+                    key={entry.notebook.id}
+                    type="button"
+                    disabled={navBusy}
+                    aria-pressed={current}
+                    onClick={() => void handleJumpNotebook(idx)}
+                    className={`min-h-11 rounded-xl border px-3 py-1.5 text-xs font-semibold transition-all duration-200 disabled:opacity-50 ${
+                      current
+                        ? "border-primary bg-indigo-50 text-primary"
+                        : "border-slate-200 bg-surface text-slate-700 hover:bg-slate-50"
+                    }`}
+                  >
+                    {idx + 1}. {entry.ownerName}
+                  </button>
+                );
+              })}
+            </div>
+          ) : null}
         </section>
       )}
 
@@ -346,16 +537,15 @@ export function RoomRevealView({
             >
               Así empezó vs. Así terminó
             </h2>
-            <Button
-              variant="secondary"
-              disabled={exporting}
-              onClick={() => void handleDownloadComic(activeEntry)}
-            >
-              <Download className="h-4 w-4 text-primary" aria-hidden="true" />
-              <span>
-                {exporting ? "Generando imagen..." : "Guardar tira en imagen"}
-              </span>
-            </Button>
+            {!isSpectator ? (
+              <Button
+                variant="accent"
+                onClick={() => setShareEntry(activeEntry)}
+              >
+                <Share2 className="h-4 w-4" aria-hidden="true" />
+                <span>Compartir en Instagram</span>
+              </Button>
+            ) : null}
           </div>
 
           <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -386,42 +576,66 @@ export function RoomRevealView({
 
       {!isFinished ? (
         <div className="fixed inset-x-0 bottom-0 z-10 border-t border-slate-200 bg-surface/95 backdrop-blur-xs">
-          <div className="mx-auto flex max-w-3xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
+          <div className="mx-auto flex max-w-3xl flex-wrap items-center justify-between gap-2 px-4 py-3 sm:px-6">
             {isHost ? (
               <>
                 <Button
                   variant="secondary"
-                  disabled={navBusy || atVeryStart}
+                  disabled={navBusy || startingVote || atVeryStart}
                   onClick={() => void handleStep("prev")}
                 >
                   <ChevronLeft className="h-4 w-4" aria-hidden="true" />
                   <span>Anterior</span>
                 </Button>
 
-                <Button
-                  variant="primary"
-                  size="lg"
-                  disabled={navBusy}
-                  onClick={() => void handleStep("next")}
-                  className="flex-1 sm:flex-none"
-                >
-                  <span>{navBusy ? "Cargando..." : nextLabel}</span>
-                  <ChevronRight className="h-4 w-4" aria-hidden="true" />
-                </Button>
+                <div className="flex flex-1 items-center justify-end gap-2">
+                  {!atVeryEnd ? (
+                    <Button
+                      variant="primary"
+                      disabled={navBusy || startingVote}
+                      onClick={() => void handleStep("next")}
+                    >
+                      <span>{navBusy ? "Cargando..." : nextLabel}</span>
+                      <ChevronRight className="h-4 w-4" aria-hidden="true" />
+                    </Button>
+                  ) : null}
+
+                  <Button
+                    variant={atVeryEnd ? "accent" : "secondary"}
+                    disabled={navBusy || startingVote}
+                    onClick={() => void handleStartVoting()}
+                  >
+                    <Vote className="h-4 w-4" aria-hidden="true" />
+                    <span>
+                      {startingVote ? "Abriendo..." : "Iniciar votación"}
+                    </span>
+                  </Button>
+                </div>
               </>
             ) : (
               <p className="w-full text-center text-sm font-medium text-slate-600">
-                El anfitrión controla el ritmo de la revelación...
+                El anfitrión guía la presentación de resultados en vivo...
               </p>
             )}
           </div>
         </div>
       ) : null}
 
+      <InstagramShareModal
+        open={shareEntry !== null}
+        entry={shareEntry}
+        roomCode={room.code}
+        playerNameById={playerNameById}
+        isWinner={
+          shareEntry !== null && winningNotebookIds.has(shareEntry.notebook.id)
+        }
+        onClose={() => setShareEntry(null)}
+      />
+
       <Modal
         open={resetModalOpen}
-        title="¿Jugar otra partida en esta sala?"
-        description="Todos regresarán a la sala de espera para empezar una ronda nueva."
+        title="¿Pasar a la siguiente partida?"
+        description="Todos regresarán a la sala de espera conservando su marcador de victorias."
         busy={resetting}
         onClose={() => setResetModalOpen(false)}
         footer={
@@ -438,18 +652,17 @@ export function RoomRevealView({
               disabled={resetting}
               onClick={() => void handleConfirmReset()}
             >
-              {resetting ? "Reiniciando..." : "Sí, volver a la sala"}
+              {resetting ? "Preparando..." : "Sí, siguiente partida"}
             </Button>
           </>
         }
       >
         <p className="text-sm text-slate-600">
-          Las libretas de esta partida se limpiarán al empezar de nuevo. Si
-          alguien quiere conservar una libreta, guárdenla como imagen antes de
-          reiniciar.
+          Las libretas actuales se limpiarán para empezar una nueva ronda. Si
+          quieren conservar alguna en Instagram o en su galería, compártanla
+          antes de continuar.
         </p>
       </Modal>
     </div>
   );
 }
-
