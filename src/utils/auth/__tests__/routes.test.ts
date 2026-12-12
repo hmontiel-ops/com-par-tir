@@ -91,3 +91,4 @@ describe("proxy auth boundary (cookie-less requests)", () => {
     expect(body.error).toBeTruthy();
   });
 });
+

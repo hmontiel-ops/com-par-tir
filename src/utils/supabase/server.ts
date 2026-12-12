@@ -1,13 +1,15 @@
 import { createServerClient } from "@supabase/ssr";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { cookies } from "next/headers";
-import { getSupabasePublicEnv } from "./env";
+import { getServerRealtimeOptions, getSupabasePublicEnv } from "./env";
 
 export async function createServerSupabaseClient(): Promise<SupabaseClient> {
   const { url, anonKey } = getSupabasePublicEnv();
   const cookieStore = await cookies();
+  const realtime = getServerRealtimeOptions();
 
   return createServerClient(url, anonKey, {
+    ...(realtime ? { realtime } : {}),
     cookies: {
       getAll() {
         return cookieStore.getAll();

@@ -65,10 +65,10 @@ Icons are never placed inside a heading element — they sit beside it in a flex
 | Primitive | Component | Notes |
 |-----------|-----------|-------|
 | Button | `src/components/ui/Button.tsx` | variants below; `min-h-11` touch target |
-| Modal | `src/components/ui/Modal.tsx` *(planned)* | portal, overlay, Escape, pinned footer |
+| Modal | `src/components/ui/Modal.tsx` | portal to `document.body`, overlay, Escape, pinned header/footer |
 | Drawer | `src/components/ui/Drawer.tsx` *(planned)* | portal, capped to viewport width |
 | Toast | `sonner` *(via `src/components/ui/Toaster.tsx`)* | mounted in `src/app/layout.tsx` |
-| Form field / label | `src/components/ui/FormField.tsx` *(planned)* | — |
+| Form field / label | `src/components/ui/FormField.tsx` | `min-h-11`, inline accessible error |
 | Drawing Canvas | `src/components/game/DrawingCanvas.tsx` *(planned)* | `touch-action: none` on `<canvas>` only; Undo + Clear separated |
 
 ### Buttons

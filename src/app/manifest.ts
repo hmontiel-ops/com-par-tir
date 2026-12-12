@@ -13,3 +13,4 @@ export default function manifest(): MetadataRoute.Manifest {
     lang: "es-MX",
   };
 }
+

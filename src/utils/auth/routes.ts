@@ -29,3 +29,4 @@ export function isPublicPath(pathname: string): boolean {
 export function isApiPath(pathname: string): boolean {
   return pathname === "/api" || pathname.startsWith("/api/");
 }
+

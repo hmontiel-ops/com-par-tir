@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { BookOpen, Pencil, Sparkles, Users } from "lucide-react";
-import { Button } from "@/components/ui/Button";
+import { HomeEntryForms } from "@/components/game/HomeEntryForms";
 
 const STEPS = [
   {
@@ -26,22 +26,22 @@ const STEPS = [
 export default function HomePage(): ReactNode {
   return (
     <main className="min-h-dvh bg-background p-4 sm:p-6">
-      <div className="mx-auto max-w-lg space-y-6 py-6">
+      <div className="mx-auto max-w-lg space-y-6 py-4">
         <header className="space-y-2 text-center">
           <div className="inline-flex items-center gap-2 rounded-full border border-indigo-100 bg-surface px-3 py-1 text-xs font-semibold uppercase tracking-widest text-primary shadow-xs">
             <Users className="h-4 w-4" aria-hidden="true" />
             <span>3 a 12 jugadores</span>
           </div>
-          <div className="flex items-center justify-center gap-2">
-            <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-              COM-PAR-TIR
-            </h1>
-          </div>
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900">
+            COM-PAR-TIR
+          </h1>
           <p className="mt-1 text-sm leading-relaxed text-slate-600">
             El juego de libretas en cadena para dibujar, adivinar y reír en
             grupo desde el celular.
           </p>
         </header>
+
+        <HomeEntryForms defaultMode="create" />
 
         <section
           aria-labelledby="como-jugar"
@@ -73,36 +73,6 @@ export default function HomePage(): ReactNode {
               );
             })}
           </ol>
-        </section>
-
-        <section
-          aria-labelledby="estado-salas"
-          className="rounded-xl border border-slate-100 bg-surface p-6 shadow-sm"
-        >
-          <div className="flex items-center gap-2">
-            <span
-              className="h-2.5 w-2.5 rounded-full bg-accent"
-              aria-hidden="true"
-            />
-            <h2
-              id="estado-salas"
-              className="text-lg font-semibold text-slate-900"
-            >
-              Salas de juego
-            </h2>
-          </div>
-          <p className="mt-2 text-sm leading-relaxed text-slate-600">
-            Base lista. Conecta tu proyecto de Supabase para habilitar la
-            creación y unión a salas en tiempo real en la siguiente fase.
-          </p>
-          <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <Button variant="primary" size="lg" disabled>
-              Crear sala
-            </Button>
-            <Button variant="secondary" size="lg" disabled>
-              Unirse con código
-            </Button>
-          </div>
         </section>
       </div>
     </main>

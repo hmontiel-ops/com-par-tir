@@ -6,9 +6,9 @@ This document maintains the active infrastructure topology, authentication mecha
 
 ## Backend
 
-- **Provider**: Supabase (PostgreSQL + Anonymous Auth + Realtime)
-- **Project URL**: *(pending Supabase project creation — see Pending Manual Operations)*
-- **Auth Provider**: Supabase Anonymous Auth (zero-signup ephemeral player sessions verified server-side via `auth.getUser()`)
+- **Provider**: Supabase (`com-part-tir`, ref `ufyqxjhlfgwyaoddsppp`, region `ca-central-1`, PostgreSQL 17 + Anonymous Auth + Realtime)
+- **Project URL**: `https://ufyqxjhlfgwyaoddsppp.supabase.co`
+- **Auth Provider**: Supabase Anonymous Auth (enabled; zero-signup ephemeral player sessions verified server-side via `auth.getUser()`)
 
 ## Git Workflow & Deploys
 
@@ -20,13 +20,15 @@ This document maintains the active infrastructure topology, authentication mecha
 
 ## Migrations
 
-- **Mechanism**: Migration files in `supabase/migrations/`, applied with the Supabase CLI
-- **Command**: `npx supabase db push`
+- **Mechanism**: Numbered SQL files in `supabase/migrations/`, applied via Supabase MCP (`apply_migration`) or Supabase CLI (`npx supabase db push`)
+- **Command**: `npm run db:push` *(or `supabase_mcp:apply_migration` keeping identical timestamped files in `supabase/migrations/`)*
 - **Rule**: migration files in the repo are the single source of truth; nothing reaches the database by hand.
 
 | Migration | Applied to production | Notes |
 |-----------|-----------------------|-------|
-| *(none yet)* | — | — |
+| `20261212041319_initial_game_schema.sql` | 2026-12-12 | 4 core tables, FK indexes, RLS, Realtime publication (`rooms`, `players`), 8 atomic RPCs |
+| `20261212041351_private_rls_helpers.sql` | 2026-12-12 | Moved RLS helpers to non-API `private` schema with `p_user_id = auth.uid()` |
+| `20261212041524_grant_service_role_table_privileges.sql` | 2026-12-12 | Explicit `service_role` table grants for scheduled room cleanup |
 
 ## Access Control Model
 
@@ -73,7 +75,7 @@ This document maintains the active infrastructure topology, authentication mecha
 - **Platform**: Vercel (Hobby / Free)
 - **Production URL**: *(pending Vercel project link — see Pending Manual Operations)*
 - **Preview Deploys**: No (direct commits to `main`)
-- **Rendering**: Static landing page (`/`), dynamic/client-interactive room routes (`/room/[code]`) synced via Supabase Realtime; zero polling.
+- **Rendering**: Static landing & invite routes (`/`, `/join`), partial prerender room route (`/room/[code]`) synced via Supabase Realtime; zero polling.
 
 ## Runbooks
 
@@ -87,6 +89,4 @@ Steps a human must still perform outside the repo (apply a migration, flip a con
 
 | Operation | Why | Owner | Status |
 | :--- | :--- | :--- | :--- |
-| Create Supabase project & populate `.env.local` | Required before running migrations and Realtime | Owner | Pending |
-| Enable Anonymous Sign-Ins in Supabase Auth dashboard | Required for zero-signup player sessions | Owner | Pending |
-| Initialize Git remote & link Vercel project (confirm push-to-`main` production deploy) | Required for production hosting | Owner | Pending |
+| Initialize GitHub remote & link Vercel project (confirm push-to-`main` production deploy + add 4 env vars) | Required for production hosting | Owner | Pending |

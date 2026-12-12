@@ -24,3 +24,4 @@ export async function getVerifiedUser(): Promise<SessionResult> {
 
   return { status: "authenticated", user: data.user };
 }
+

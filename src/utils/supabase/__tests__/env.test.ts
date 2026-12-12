@@ -37,3 +37,4 @@ describe("Supabase environment validation", () => {
     );
   });
 });
+

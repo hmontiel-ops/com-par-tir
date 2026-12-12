@@ -1,6 +1,26 @@
+import type { RealtimeClientOptions } from "@supabase/supabase-js";
+
 export interface SupabasePublicEnv {
   url: string;
   anonKey: string;
+}
+
+class UnsupportedServerWebSocket {
+  constructor() {
+    throw new Error(
+      "Realtime WebSockets requieren un navegador o Node.js 22+.",
+    );
+  }
+}
+
+export function getServerRealtimeOptions(): RealtimeClientOptions | undefined {
+  if (typeof globalThis.WebSocket !== "undefined") {
+    return undefined;
+  }
+
+  return {
+    transport: UnsupportedServerWebSocket as unknown as typeof WebSocket,
+  };
 }
 
 export function isSupabaseConfigured(): boolean {

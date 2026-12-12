@@ -28,3 +28,4 @@ Juego de fiesta en cadena para celulares (estilo Telestrations): cada jugador es
 - `DATABASE_SCHEMA.md` — Esquema, políticas RLS y RPCs
 - `INFRASTRUCTURE.md` — Servicios, variables de entorno, migraciones y límites del plan
 - `LEARNINGS.md` — Registro de aprendizajes del equipo
+

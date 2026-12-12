@@ -58,6 +58,8 @@ One wrapper per external dependency. Using the underlying primitive directly is 
 | Database client (request proxy) | `src/utils/supabase/proxy.ts` | calling `createServerClient` directly in `src/proxy.ts` |
 | Privileged / service-role client | `src/utils/supabase/admin.ts` *(server-only module, `import 'server-only'`)* | importing it from client code |
 | Current user (server) | `src/utils/auth/session.ts` *(verifies via `supabase.auth.getUser()`)* | trusting an unverified cookie session |
+| Anonymous session bootstrap (browser) | `src/utils/auth/anonymous.ts` | calling `signInAnonymously()` inline in components |
+| Room RPCs & snapshots (browser) | `src/utils/game/rooms.ts` | calling `supabase.rpc` or raw room queries in components |
 | Route access allowlist | `src/utils/auth/routes.ts` *(used by `src/proxy.ts`)* | duplicating public path checks |
 | Outbound HTTP | `src/utils/http/client.ts` *(wrapper with timeout and retries)* | bare `fetch` to an external host |
 | *(each external API / LLM)* | *(its wrapper)* | building URLs or payloads at the call site |
