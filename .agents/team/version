@@ -1,0 +1,6 @@
+# AI Engineering Team deployment stamp — written by deploy-team.sh, do not edit.
+TEAM_VERSION=2.1.0
+TEAM_CODENAME=Alloy
+DEPLOYED_ON=2026-12-11
+PREVIOUS_VERSION=none
+SOURCE_COMMIT=a093815
