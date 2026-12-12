@@ -1,6 +1,6 @@
 # COM-PAR-TIR
 
-Juego de fiesta en cadena para celulares (estilo Telestrations): cada jugador escribe o elige una palabra, la dibuja, adivina el dibujo anterior y al final todos recorren cada libreta página por página para reírse de cómo se distorsionó la historia.
+Juego de fiesta en cadena para celulares: cada jugador escribe o elige una palabra, la dibuja, adivina el dibujo anterior y al final todos recorren cada libreta página por página para votar por la más divertida.
 
 ## Stack
 
