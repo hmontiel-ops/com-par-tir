@@ -52,10 +52,10 @@ Prompt, vector-stroke drawing (≤ 64 KB JSON, ≤ 250 strokes), or guess entrie
 | `public.set_rooms_updated_at()` | Trigger keeping `rooms.updated_at` current | `SECURITY INVOKER` | Trigger only (revoked from `PUBLIC`, `anon`, `authenticated`) | `trg_rooms_updated_at` |
 | `private.is_room_member(uuid, uuid)` | Non-API RLS membership check enforcing `p_user_id = auth.uid()` | `SECURITY DEFINER` | `authenticated` *(not exposed via PostgREST)* | RLS policies on `rooms`, `players`, `notebooks` |
 | `private.can_read_notebook_page(...)` | Non-API RLS anti-peek policy helper enforcing `p_user_id = auth.uid()` | `SECURITY DEFINER` | `authenticated` *(not exposed via PostgREST)* | RLS policy on `notebook_pages` |
-| `public.create_room(text, int)` | Creates room with crypto-random 4-char code + host player at seat 0 | `SECURITY DEFINER` | `authenticated` | `src/utils/game/rooms.ts` |
+| `public.create_room(text, int)` | Creates room with crypto-random 4-char code + host player at seat 0 (capped at 5 active non-expired rooms per `auth.uid()`) | `SECURITY DEFINER` | `authenticated` | `src/utils/game/rooms.ts` |
 | `public.join_room(text, text)` | Row-locked join (≤12 players, unique nickname, idempotent reconnect) | `SECURITY DEFINER` | `authenticated` | `src/utils/game/rooms.ts` |
 | `public.update_room_settings(uuid, int)` | Host-only lobby timer update | `SECURITY DEFINER` | `authenticated` | `src/utils/game/rooms.ts` |
-| `public.leave_room(uuid)` | Lobby leave (+ host promotion / empty room delete) or mid-game inactive skip | `SECURITY DEFINER` | `authenticated` | `src/utils/game/rooms.ts` |
+| `public.leave_room(uuid)` | Lobby leave or mid-game inactive skip, promoting next active player to host (or deleting room if 0 active players remain) | `SECURITY DEFINER` | `authenticated` | `src/utils/game/rooms.ts` |
 | `public.start_game(uuid)` | Host-only start (3–12 players), compacts seats `0..N-1`, creates `N` notebooks | `SECURITY DEFINER` | `authenticated` | `src/utils/game/rooms.ts` |
 | `public.submit_turn(uuid, text, jsonb)` | Server-derived notebook/type validation, 64 KB cap, atomic round/reveal advance | `SECURITY DEFINER` | `authenticated` | `src/utils/game/rooms.ts` |
 | `public.skip_inactive_player(uuid, uuid)` | Host-only AFK skip with placeholder page + atomic round advance | `SECURITY DEFINER` | `authenticated` | `src/utils/game/rooms.ts` |
@@ -71,6 +71,7 @@ Findings from Supabase `get_issues` / security & performance advisors deliberate
 | `auth_allow_anonymous_sign_ins` (`lint 0012`) | `rooms`, `players`, `notebooks`, `notebook_pages` | COM-PAR-TIR is an intentionally zero-signup party game using Supabase Anonymous Auth; every policy is strictly room-scoped via `private.is_room_member` / `private.can_read_notebook_page` and `anon` has zero table or RPC privileges. | 2026-12-12 |
 | `authenticated_security_definer_function_executable` (`lint 0029`) | The 9 game mutation RPCs (`create_room`, `join_room`, `update_room_settings`, `leave_room`, `start_game`, `submit_turn`, `skip_inactive_player`, `advance_reveal`, `reset_room_to_lobby`) | Clients hold zero direct table write grants; all writes must pass through these row-locked `SECURITY DEFINER` RPCs, each of which pins `search_path`, verifies `auth.uid()` internally, and revokes `PUBLIC`/`anon`. RLS helper functions were moved out of `public` into `private`. | 2026-12-12 |
 | `unused_index` (`lint 0005`, `info`) | Initial FK and query indexes on new tables | Expected on a newly provisioned schema prior to production traffic; FK indexes are mandatory per DBA standards. | 2026-12-12 |
+| `auth_leaked_password_protection` (`warning`) | Supabase Auth | COM-PAR-TIR uses zero password-based accounts (Anonymous Auth only). | 2026-12-12 |
 
 ## Querying Guidelines
 1. **Explicit columns:** Never use `.select('*')`; specify explicit column lists in every query.
