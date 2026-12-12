@@ -324,7 +324,7 @@ export function RoomPlayingView({
         >
           <div className="flex items-center gap-2">
             <Sparkles className="h-5 w-5 text-accent" aria-hidden="true" />
-            <h1 className="text-lg font-semibold text-slate-900">
+            <h1 className="text-2xl font-bold tracking-tight text-slate-900">
               Inicia tu libreta
             </h1>
           </div>
@@ -439,7 +439,7 @@ export function RoomPlayingView({
       ) : (
         <form onSubmit={handleTextFormSubmit} className="space-y-4" noValidate>
           <div className="rounded-xl border border-slate-100 bg-surface p-4 shadow-sm">
-            <h1 className="mb-3 text-center text-lg font-semibold text-slate-900">
+            <h1 className="mb-3 text-center text-2xl font-bold tracking-tight text-slate-900">
               ¿Qué ves en este dibujo?
             </h1>
             <DrawingViewer

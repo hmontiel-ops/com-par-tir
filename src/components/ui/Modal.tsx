@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useId, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 
@@ -23,6 +23,7 @@ export function Modal({
   footer,
   children,
 }: ModalProps): ReactNode {
+  const titleId = useId();
   const onCloseRef = useRef(onClose);
   const busyRef = useRef(busy);
 
@@ -61,7 +62,7 @@ export function Modal({
       className="fixed inset-0 z-50 flex items-center justify-center p-4"
       role="dialog"
       aria-modal="true"
-      aria-labelledby="modal-title"
+      aria-labelledby={titleId}
     >
       <div
         className="fixed inset-0 z-40 bg-black/50 backdrop-blur-sm"
@@ -76,7 +77,7 @@ export function Modal({
         <div className="flex items-start justify-between gap-4 border-b border-slate-100 p-6">
           <div className="min-w-0 flex-1">
             <h2
-              id="modal-title"
+              id={titleId}
               className="text-lg font-semibold text-slate-900"
             >
               {title}

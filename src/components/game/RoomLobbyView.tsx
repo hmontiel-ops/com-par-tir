@@ -58,10 +58,13 @@ export function RoomLobbyView({
         aria-labelledby="codigo-sala"
         className="rounded-xl border border-slate-100 bg-surface p-6 text-center shadow-sm"
       >
-        <p
+        <h1
           id="codigo-sala"
-          className="text-xs font-semibold uppercase tracking-widest text-slate-500"
+          className="text-2xl font-bold tracking-tight text-slate-900"
         >
+          Sala de espera
+        </h1>
+        <p className="mt-1 text-xs font-semibold uppercase tracking-widest text-slate-500">
           Código para invitar amigos
         </p>
         <p className="mt-2 font-mono text-4xl font-bold tracking-widest text-slate-900">
@@ -113,12 +116,12 @@ export function RoomLobbyView({
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-2">
             <Users className="h-5 w-5 text-primary" aria-hidden="true" />
-            <h1
+            <h2
               id="lista-jugadores"
               className="text-lg font-semibold text-slate-900"
             >
               Jugadores en la sala
-            </h1>
+            </h2>
           </div>
           <span className="text-xs font-semibold text-slate-600">
             {activePlayers.length} de {MAX_PLAYERS}

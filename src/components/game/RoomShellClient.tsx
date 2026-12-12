@@ -203,7 +203,7 @@ export function RoomShellClient({ code }: RoomShellClientProps): ReactNode {
                 aria-hidden="true"
               />
               <div className="min-w-0 flex-1">
-                <h1 className="text-lg font-semibold text-slate-900">
+                <h1 className="text-2xl font-bold tracking-tight text-slate-900">
                   No se pudo abrir la sala
                 </h1>
                 <p className="mt-1 text-sm text-slate-600">

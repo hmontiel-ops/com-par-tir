@@ -61,7 +61,7 @@ export function RoundWaitingCard({
             />
             <h1
               id="esperando-ronda"
-              className="text-lg font-semibold text-slate-900"
+              className="text-2xl font-bold tracking-tight text-slate-900"
             >
               {currentPlayer.is_active
                 ? "¡Listo! Esperando al grupo"

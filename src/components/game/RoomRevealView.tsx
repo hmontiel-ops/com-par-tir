@@ -25,8 +25,9 @@ import { RevealPageCard } from "@/components/game/RevealPageCard";
 import { downloadNotebookComic } from "@/utils/game/comicExport";
 import {
   advanceReveal,
-  fetchRevealBundle,
+  fetchRevealNotebooks,
   resetRoomToLobby,
+  type RawRevealNotebook,
 } from "@/utils/game/rooms";
 import type {
   PlayerRecord,
@@ -47,7 +48,9 @@ export function RoomRevealView({
   isHost,
   onRefresh,
 }: RoomRevealViewProps): ReactNode {
-  const [entries, setEntries] = useState<RevealNotebookEntry[] | null>(null);
+  const [rawNotebooks, setRawNotebooks] = useState<RawRevealNotebook[] | null>(
+    null,
+  );
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [navBusy, setNavBusy] = useState(false);
@@ -63,35 +66,45 @@ export function RoomRevealView({
     [players],
   );
 
+  const entries: RevealNotebookEntry[] | null = useMemo(() => {
+    if (!rawNotebooks) return null;
+    return rawNotebooks.map((item) => ({
+      notebook: item.notebook,
+      ownerName:
+        playerNameById.get(item.notebook.owner_player_id) ?? "Jugador",
+      pages: item.pages,
+    }));
+  }, [rawNotebooks, playerNameById]);
+
   const loadBundle = useCallback(async (): Promise<void> => {
     setLoading(true);
     setLoadError(null);
-    const result = await fetchRevealBundle(room.id, players);
+    const result = await fetchRevealNotebooks(room.id);
     if (!result.ok) {
       setLoadError(result.message);
       setLoading(false);
       return;
     }
-    setEntries(result.data);
+    setRawNotebooks(result.data);
     setLoading(false);
-  }, [room.id, players]);
+  }, [room.id]);
 
   useEffect(() => {
     let active = true;
-    void fetchRevealBundle(room.id, players).then((result) => {
+    void fetchRevealNotebooks(room.id).then((result) => {
       if (!active) return;
       if (!result.ok) {
         setLoadError(result.message);
         setLoading(false);
         return;
       }
-      setEntries(result.data);
+      setRawNotebooks(result.data);
       setLoading(false);
     });
     return () => {
       active = false;
     };
-  }, [room.id, players]);
+  }, [room.id]);
 
   // Smoothly scroll to the newly revealed page when host steps forward
   useEffect(() => {
@@ -175,7 +188,7 @@ export function RoomRevealView({
             aria-hidden="true"
           />
           <div className="min-w-0 flex-1">
-            <h1 className="text-lg font-semibold text-slate-900">
+            <h1 className="text-2xl font-bold tracking-tight text-slate-900">
               No se pudieron cargar las libretas
             </h1>
             <p className="mt-1 text-sm text-slate-600">
@@ -294,7 +307,7 @@ export function RoomRevealView({
               <BookOpen className="h-5 w-5 text-primary" aria-hidden="true" />
               <h1
                 id="libreta-actual"
-                className="text-xl font-bold tracking-tight text-slate-900"
+                className="text-2xl font-bold tracking-tight text-slate-900"
               >
                 Libreta de {activeEntry.ownerName}
               </h1>
@@ -329,7 +342,7 @@ export function RoomRevealView({
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2
               id="comparacion-final"
-              className="text-sm font-semibold uppercase tracking-widest text-orange-800"
+              className="text-lg font-semibold text-slate-900"
             >
               Así empezó vs. Así terminó
             </h2>

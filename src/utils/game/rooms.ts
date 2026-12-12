@@ -7,7 +7,6 @@ import type {
   NotebookPageRecord,
   NotebookRecord,
   PlayerRecord,
-  RevealNotebookEntry,
   RoomMembershipResult,
   RoomRecord,
   RoomSnapshot,
@@ -319,15 +318,19 @@ export async function skipInactivePlayer(
   return { ok: true, data: data as SkipPlayerResult };
 }
 
+export interface RawRevealNotebook {
+  notebook: NotebookRecord;
+  pages: NotebookPageRecord[];
+}
+
 /**
- * Loads all notebooks and pages for a room in `revealing` or `finished` state
- * in two parallel flat queries (zero N+1), ordered deterministically by index
- * and unique id tie-breaker.
+ * Loads all immutable notebooks and pages for a room in `revealing` or
+ * `finished` state in two parallel flat queries (zero N+1), independent of
+ * player roster re-renders so host page steps trigger zero extra DB queries.
  */
-export async function fetchRevealBundle(
+export async function fetchRevealNotebooks(
   roomId: string,
-  players: readonly PlayerRecord[],
-): Promise<ActionResult<RevealNotebookEntry[]>> {
+): Promise<ActionResult<RawRevealNotebook[]>> {
   const supabase = createBrowserSupabaseClient();
 
   const [notebooksRes, pagesRes] = await Promise.all([
@@ -359,7 +362,6 @@ export async function fetchRevealBundle(
     };
   }
 
-  const playerNameById = new Map(players.map((p) => [p.id, p.display_name]));
   const pagesByNotebook = new Map<string, NotebookPageRecord[]>();
 
   for (const page of (pagesRes.data ?? []) as NotebookPageRecord[]) {
@@ -371,11 +373,10 @@ export async function fetchRevealBundle(
     }
   }
 
-  const entries: RevealNotebookEntry[] = (
+  const entries: RawRevealNotebook[] = (
     (notebooksRes.data ?? []) as NotebookRecord[]
   ).map((notebook) => ({
     notebook,
-    ownerName: playerNameById.get(notebook.owner_player_id) ?? "Jugador",
     pages: (pagesByNotebook.get(notebook.id) ?? []).sort(
       (a, b) => a.round_number - b.round_number,
     ),

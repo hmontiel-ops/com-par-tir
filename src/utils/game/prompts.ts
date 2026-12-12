@@ -58,7 +58,7 @@ export const SPANISH_PROMPTS: readonly string[] = [
   "Bruja en una aspiradora",
   "Superhéroe planchando su capa",
   "Muñeco de nieve en la playa",
-  "Pinguino con flotador",
+  "Pingüino con flotador",
   "Taza de café corriendo",
   "Huevo estrellado asustado",
   "Donut con corona",
