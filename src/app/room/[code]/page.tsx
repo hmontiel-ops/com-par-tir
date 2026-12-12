@@ -1,5 +1,5 @@
 import { Suspense, type ReactNode } from "react";
-import { RoomLobbyClient } from "@/components/game/RoomLobbyClient";
+import { RoomShellClient } from "@/components/game/RoomShellClient";
 
 async function RoomPageContent({
   params,
@@ -7,7 +7,7 @@ async function RoomPageContent({
   params: Promise<{ code: string }>;
 }): Promise<ReactNode> {
   const { code } = await params;
-  return <RoomLobbyClient code={code} />;
+  return <RoomShellClient code={code} />;
 }
 
 export default function RoomPage({

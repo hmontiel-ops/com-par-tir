@@ -1,0 +1,219 @@
+"use client";
+
+import { useState, type ReactNode } from "react";
+import { Check, Clock, Copy, Crown, Play, Users } from "lucide-react";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/Button";
+import {
+  MAX_PLAYERS,
+  MIN_PLAYERS,
+  TIMER_OPTIONS,
+  type PlayerRecord,
+  type RoomRecord,
+  type RoundTimerSeconds,
+} from "@/utils/game/types";
+
+export interface RoomLobbyViewProps {
+  room: RoomRecord;
+  activePlayers: readonly PlayerRecord[];
+  currentUserId: string;
+  isHost: boolean;
+  actionBusy: boolean;
+  onTimerChange: (seconds: RoundTimerSeconds | null) => Promise<void>;
+  onStartGame: () => Promise<void>;
+}
+
+export function RoomLobbyView({
+  room,
+  activePlayers,
+  currentUserId,
+  isHost,
+  actionBusy,
+  onTimerChange,
+  onStartGame,
+}: RoomLobbyViewProps): ReactNode {
+  const [copiedLink, setCopiedLink] = useState(false);
+  const missingPlayers = Math.max(0, MIN_PLAYERS - activePlayers.length);
+
+  async function handleCopyInvite(): Promise<void> {
+    const inviteUrl = `${window.location.origin}/join?code=${room.code}`;
+    try {
+      await navigator.clipboard.writeText(inviteUrl);
+      setCopiedLink(true);
+      toast.success("Enlace de invitación copiado.");
+      window.setTimeout(() => setCopiedLink(false), 2500);
+    } catch {
+      toast.error(
+        `No se pudo copiar automáticamente. Comparte el código ${room.code}.`,
+      );
+    }
+  }
+
+  return (
+    <>
+      <section
+        aria-labelledby="codigo-sala"
+        className="rounded-xl border border-slate-100 bg-surface p-6 text-center shadow-sm"
+      >
+        <p
+          id="codigo-sala"
+          className="text-xs font-semibold uppercase tracking-widest text-slate-500"
+        >
+          Código para invitar amigos
+        </p>
+        <p className="mt-2 font-mono text-4xl font-bold tracking-widest text-slate-900">
+          {room.code}
+        </p>
+        <p className="mt-2 text-sm text-slate-600">
+          Comparte el enlace o dicta el código para que entren desde su celular.
+        </p>
+        <div className="mt-4">
+          <Button
+            variant="secondary"
+            size="md"
+            onClick={() => void handleCopyInvite()}
+            className="w-full sm:w-auto"
+          >
+            {copiedLink ? (
+              <Check className="h-4 w-4 text-success" aria-hidden="true" />
+            ) : (
+              <Copy className="h-4 w-4" aria-hidden="true" />
+            )}
+            <span>
+              {copiedLink ? "Enlace copiado" : "Copiar enlace de invitación"}
+            </span>
+          </Button>
+        </div>
+      </section>
+
+      <section
+        aria-labelledby="lista-jugadores"
+        className="rounded-xl border border-slate-100 bg-surface p-6 shadow-sm"
+      >
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <Users className="h-5 w-5 text-primary" aria-hidden="true" />
+            <h1
+              id="lista-jugadores"
+              className="text-lg font-semibold text-slate-900"
+            >
+              Jugadores en la sala
+            </h1>
+          </div>
+          <span className="text-xs font-semibold text-slate-600">
+            {activePlayers.length} de {MAX_PLAYERS}
+          </span>
+        </div>
+
+        <ul className="mt-4 divide-y divide-slate-100">
+          {activePlayers.map((player) => {
+            const playerIsHost = player.user_id === room.host_user_id;
+            const playerIsMe = player.user_id === currentUserId;
+            return (
+              <li
+                key={player.id}
+                className="flex items-center justify-between gap-3 py-3"
+              >
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-indigo-50 text-xs font-bold text-primary">
+                    {player.display_name.slice(0, 1).toUpperCase()}
+                  </span>
+                  <span className="truncate text-sm font-semibold text-slate-900">
+                    {player.display_name}
+                  </span>
+                  {playerIsMe ? (
+                    <span className="rounded-md bg-slate-100 px-1.5 py-0.5 text-xs font-medium text-slate-600">
+                      Tú
+                    </span>
+                  ) : null}
+                </div>
+
+                {playerIsHost ? (
+                  <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-orange-50 px-2.5 py-1 text-xs font-semibold text-orange-700">
+                    <Crown className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Anfitrión</span>
+                  </span>
+                ) : (
+                  <span className="shrink-0 text-xs font-medium text-success">
+                    Listo
+                  </span>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      </section>
+
+      <section
+        aria-labelledby="configuracion-sala"
+        className="rounded-xl border border-slate-100 bg-surface p-6 shadow-sm"
+      >
+        <div className="flex items-center gap-2">
+          <Clock className="h-5 w-5 text-accent" aria-hidden="true" />
+          <h2
+            id="configuracion-sala"
+            className="text-lg font-semibold text-slate-900"
+          >
+            Temporizador por ronda
+          </h2>
+        </div>
+
+        {isHost ? (
+          <div className="mt-4 grid grid-cols-3 gap-2 sm:grid-cols-5">
+            {TIMER_OPTIONS.map((option) => {
+              const selected = room.round_timer_seconds === option.value;
+              return (
+                <button
+                  key={option.label}
+                  type="button"
+                  disabled={actionBusy}
+                  aria-pressed={selected}
+                  onClick={() => void onTimerChange(option.value)}
+                  className={`min-h-11 rounded-xl border px-2 py-2 text-xs font-semibold transition-all duration-200 disabled:opacity-50 ${
+                    selected
+                      ? "border-primary bg-indigo-50 text-primary"
+                      : "border-slate-200 bg-surface text-slate-700 hover:bg-slate-50"
+                  }`}
+                >
+                  {option.label}
+                </button>
+              );
+            })}
+          </div>
+        ) : (
+          <p className="mt-2 text-sm text-slate-600">
+            {room.round_timer_seconds
+              ? `${room.round_timer_seconds} segundos por turno`
+              : "Sin límite de tiempo por turno"}
+          </p>
+        )}
+      </section>
+
+      <section className="rounded-xl border border-slate-100 bg-surface p-6 shadow-sm">
+        {isHost ? (
+          <>
+            <Button
+              variant="primary"
+              size="lg"
+              disabled={actionBusy || missingPlayers > 0}
+              onClick={() => void onStartGame()}
+              className="w-full"
+            >
+              <Play className="h-4 w-4" aria-hidden="true" />
+              <span>{actionBusy ? "Iniciando..." : "Iniciar partida"}</span>
+            </Button>
+            <p className="mt-2 text-center text-xs text-slate-600">
+              {missingPlayers > 0
+                ? `Faltan ${missingPlayers} ${missingPlayers === 1 ? "jugador" : "jugadores"} para iniciar (mínimo ${MIN_PLAYERS}).`
+                : "Todos listos. Al iniciar se reparten las libretas automáticamente."}
+            </p>
+          </>
+        ) : (
+          <p className="text-center text-sm font-medium text-slate-600">
+            Esperando a que el anfitrión inicie la partida...
+          </p>
+        )}
+      </section>
+    </>
+  );
+}

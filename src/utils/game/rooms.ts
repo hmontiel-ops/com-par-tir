@@ -1,11 +1,16 @@
 import { ensureAnonymousSession } from "@/utils/auth/anonymous";
 import { createBrowserSupabaseClient } from "@/utils/supabase/client";
+import { getAssignedNotebookIndex } from "./rotation";
 import type {
+  DrawingPayload,
+  NotebookPageRecord,
   PlayerRecord,
   RoomMembershipResult,
   RoomRecord,
   RoomSnapshot,
   RoundTimerSeconds,
+  SkipPlayerResult,
+  SubmitTurnResult,
 } from "./types";
 
 export type ActionResult<T> =
@@ -17,6 +22,9 @@ const ROOM_COLUMNS =
 
 const PLAYER_COLUMNS =
   "id, room_id, user_id, display_name, seat_index, is_active, last_submitted_round, joined_at";
+
+const PAGE_COLUMNS =
+  "id, notebook_id, room_id, round_number, author_player_id, page_type, text_content, drawing_payload, is_skipped, created_at";
 
 export async function createRoom(
   displayName: string,
@@ -198,5 +206,110 @@ export async function fetchRoomSnapshotByCode(
       currentPlayer,
     },
   };
+}
+
+/**
+ * Fetches the single immediately preceding page of the notebook assigned to
+ * the caller for `currentRound`. Protected server-side by anti-peek RLS.
+ */
+export async function fetchAssignedPreviousPage(
+  roomId: string,
+  seatIndex: number,
+  currentRound: number,
+  totalRounds: number,
+): Promise<ActionResult<NotebookPageRecord | null>> {
+  if (currentRound <= 0) {
+    return { ok: true, data: null };
+  }
+
+  const assignedIndex = getAssignedNotebookIndex(
+    seatIndex,
+    currentRound,
+    totalRounds,
+  );
+  const supabase = createBrowserSupabaseClient();
+
+  const { data: notebookData, error: notebookError } = await supabase
+    .from("notebooks")
+    .select("id")
+    .eq("room_id", roomId)
+    .eq("notebook_index", assignedIndex)
+    .maybeSingle();
+
+  if (notebookError) {
+    return {
+      ok: false,
+      message: `Error al consultar tu libreta en Supabase: ${notebookError.message}`,
+    };
+  }
+
+  if (!notebookData) {
+    return {
+      ok: false,
+      message: "No se encontró la libreta asignada para esta ronda.",
+    };
+  }
+
+  const { data: pageData, error: pageError } = await supabase
+    .from("notebook_pages")
+    .select(PAGE_COLUMNS)
+    .eq("notebook_id", notebookData.id)
+    .eq("round_number", currentRound - 1)
+    .maybeSingle();
+
+  if (pageError) {
+    return {
+      ok: false,
+      message: `Error al cargar la página anterior en Supabase: ${pageError.message}`,
+    };
+  }
+
+  return {
+    ok: true,
+    data: (pageData as NotebookPageRecord | null) ?? null,
+  };
+}
+
+export async function submitTurn(
+  roomId: string,
+  input:
+    | { kind: "text"; text: string }
+    | { kind: "drawing"; payload: DrawingPayload },
+): Promise<ActionResult<SubmitTurnResult>> {
+  const supabase = createBrowserSupabaseClient();
+  const { data, error } = await supabase.rpc("submit_turn", {
+    p_room_id: roomId,
+    p_text_content: input.kind === "text" ? input.text : null,
+    p_drawing_payload: input.kind === "drawing" ? input.payload : null,
+  });
+
+  if (error || !data) {
+    return {
+      ok: false,
+      message: error?.message ?? "No se pudo enviar tu turno a Supabase.",
+    };
+  }
+
+  return { ok: true, data: data as SubmitTurnResult };
+}
+
+export async function skipInactivePlayer(
+  roomId: string,
+  targetPlayerId: string,
+): Promise<ActionResult<SkipPlayerResult>> {
+  const supabase = createBrowserSupabaseClient();
+  const { data, error } = await supabase.rpc("skip_inactive_player", {
+    p_room_id: roomId,
+    p_target_player_id: targetPlayerId,
+  });
+
+  if (error || !data) {
+    return {
+      ok: false,
+      message: error?.message ?? "No se pudo omitir al jugador.",
+    };
+  }
+
+  return { ok: true, data: data as SkipPlayerResult };
 }
 

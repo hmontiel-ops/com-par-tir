@@ -75,3 +75,30 @@ export interface RoomSnapshot {
   currentPlayer: PlayerRecord;
 }
 
+export interface NotebookPageRecord {
+  id: string;
+  notebook_id: string;
+  room_id: string;
+  round_number: number;
+  author_player_id: string;
+  page_type: PageType;
+  text_content: string | null;
+  drawing_payload: DrawingPayload | null;
+  is_skipped: boolean;
+  created_at: string;
+}
+
+export interface SubmitTurnResult {
+  submitted_round: number;
+  room_status: RoomStatus;
+  current_round: number;
+  advanced: boolean;
+}
+
+export interface SkipPlayerResult {
+  skipped_player_id: string;
+  room_status: RoomStatus;
+  current_round: number;
+  advanced: boolean;
+}
+

@@ -57,8 +57,8 @@ Prompt, vector-stroke drawing (≤ 64 KB JSON, ≤ 250 strokes), or guess entrie
 | `public.update_room_settings(uuid, int)` | Host-only lobby timer update | `SECURITY DEFINER` | `authenticated` | `src/utils/game/rooms.ts` |
 | `public.leave_room(uuid)` | Lobby leave (+ host promotion / empty room delete) or mid-game inactive skip | `SECURITY DEFINER` | `authenticated` | `src/utils/game/rooms.ts` |
 | `public.start_game(uuid)` | Host-only start (3–12 players), compacts seats `0..N-1`, creates `N` notebooks | `SECURITY DEFINER` | `authenticated` | `src/utils/game/rooms.ts` |
-| `public.submit_turn(uuid, text, jsonb)` | Server-derived notebook/type validation, 64 KB cap, atomic round/reveal advance | `SECURITY DEFINER` | `authenticated` | Phase 2 gameplay |
-| `public.skip_inactive_player(uuid, uuid)` | Host-only AFK skip with placeholder page + atomic round advance | `SECURITY DEFINER` | `authenticated` | Phase 2 gameplay |
+| `public.submit_turn(uuid, text, jsonb)` | Server-derived notebook/type validation, 64 KB cap, atomic round/reveal advance | `SECURITY DEFINER` | `authenticated` | `src/utils/game/rooms.ts` |
+| `public.skip_inactive_player(uuid, uuid)` | Host-only AFK skip with placeholder page + atomic round advance | `SECURITY DEFINER` | `authenticated` | `src/utils/game/rooms.ts` |
 | `public.advance_reveal(uuid, text)` | Host-only synchronized Reveal stepping (`next` / `prev` → `finished`) | `SECURITY DEFINER` | `authenticated` | Phase 3 reveal |
 
 ## Accepted Advisor Findings
