@@ -29,6 +29,7 @@ This document maintains the active infrastructure topology, authentication mecha
 | `20261212041319_initial_game_schema.sql` | 2026-12-12 | 4 core tables, FK indexes, RLS, Realtime publication (`rooms`, `players`), 8 atomic RPCs |
 | `20261212041351_private_rls_helpers.sql` | 2026-12-12 | Moved RLS helpers to non-API `private` schema with `p_user_id = auth.uid()` |
 | `20261212041524_grant_service_role_table_privileges.sql` | 2026-12-12 | Explicit `service_role` table grants for scheduled room cleanup |
+| `20261212043821_reset_room_to_lobby.sql` | 2026-12-12 | Host-only `reset_room_to_lobby` RPC for consecutive rounds in the same room |
 
 ## Access Control Model
 

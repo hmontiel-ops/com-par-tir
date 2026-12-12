@@ -134,3 +134,4 @@ export function pickRandomPrompt(
   const index = Math.min(pool.length - 1, Math.floor(randomFn() * pool.length));
   return pool[index];
 }
+

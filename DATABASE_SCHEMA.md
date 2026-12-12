@@ -59,7 +59,8 @@ Prompt, vector-stroke drawing (≤ 64 KB JSON, ≤ 250 strokes), or guess entrie
 | `public.start_game(uuid)` | Host-only start (3–12 players), compacts seats `0..N-1`, creates `N` notebooks | `SECURITY DEFINER` | `authenticated` | `src/utils/game/rooms.ts` |
 | `public.submit_turn(uuid, text, jsonb)` | Server-derived notebook/type validation, 64 KB cap, atomic round/reveal advance | `SECURITY DEFINER` | `authenticated` | `src/utils/game/rooms.ts` |
 | `public.skip_inactive_player(uuid, uuid)` | Host-only AFK skip with placeholder page + atomic round advance | `SECURITY DEFINER` | `authenticated` | `src/utils/game/rooms.ts` |
-| `public.advance_reveal(uuid, text)` | Host-only synchronized Reveal stepping (`next` / `prev` → `finished`) | `SECURITY DEFINER` | `authenticated` | Phase 3 reveal |
+| `public.advance_reveal(uuid, text)` | Host-only synchronized Reveal stepping (`next` / `prev` → `finished`) | `SECURITY DEFINER` | `authenticated` | `src/utils/game/rooms.ts` |
+| `public.reset_room_to_lobby(uuid)` | Host-only full room reset from `revealing`/`finished` back to `lobby` (deletes old notebooks/pages, restores `is_active`) | `SECURITY DEFINER` | `authenticated` | `src/utils/game/rooms.ts` |
 
 ## Accepted Advisor Findings
 
@@ -68,7 +69,7 @@ Findings from Supabase `get_issues` / security & performance advisors deliberate
 | Finding | Object | Why it is accepted | Date |
 |---------|--------|--------------------|------|
 | `auth_allow_anonymous_sign_ins` (`lint 0012`) | `rooms`, `players`, `notebooks`, `notebook_pages` | COM-PAR-TIR is an intentionally zero-signup party game using Supabase Anonymous Auth; every policy is strictly room-scoped via `private.is_room_member` / `private.can_read_notebook_page` and `anon` has zero table or RPC privileges. | 2026-12-12 |
-| `authenticated_security_definer_function_executable` (`lint 0029`) | The 8 game mutation RPCs (`create_room`, `join_room`, `update_room_settings`, `leave_room`, `start_game`, `submit_turn`, `skip_inactive_player`, `advance_reveal`) | Clients hold zero direct table write grants; all writes must pass through these row-locked `SECURITY DEFINER` RPCs, each of which pins `search_path`, verifies `auth.uid()` internally, and revokes `PUBLIC`/`anon`. RLS helper functions were moved out of `public` into `private`. | 2026-12-12 |
+| `authenticated_security_definer_function_executable` (`lint 0029`) | The 9 game mutation RPCs (`create_room`, `join_room`, `update_room_settings`, `leave_room`, `start_game`, `submit_turn`, `skip_inactive_player`, `advance_reveal`, `reset_room_to_lobby`) | Clients hold zero direct table write grants; all writes must pass through these row-locked `SECURITY DEFINER` RPCs, each of which pins `search_path`, verifies `auth.uid()` internally, and revokes `PUBLIC`/`anon`. RLS helper functions were moved out of `public` into `private`. | 2026-12-12 |
 | `unused_index` (`lint 0005`, `info`) | Initial FK and query indexes on new tables | Expected on a newly provisioned schema prior to production traffic; FK indexes are mandatory per DBA standards. | 2026-12-12 |
 
 ## Querying Guidelines

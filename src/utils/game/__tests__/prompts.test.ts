@@ -25,3 +25,4 @@ describe("Spanish prompt deck", () => {
     expect(SPANISH_PROMPTS).toContain(next);
   });
 });
+

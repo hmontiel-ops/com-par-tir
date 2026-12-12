@@ -2,12 +2,13 @@
 
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { AlertCircle, LogOut, RefreshCw, Sparkles } from "lucide-react";
+import { AlertCircle, LogOut, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
 import { RoomLobbyView } from "@/components/game/RoomLobbyView";
 import { RoomPlayingView } from "@/components/game/RoomPlayingView";
+import { RoomRevealView } from "@/components/game/RoomRevealView";
 import {
   fetchRoomSnapshotByCode,
   leaveRoom,
@@ -227,11 +228,15 @@ export function RoomShellClient({ code }: RoomShellClientProps): ReactNode {
   const { room, players, currentUserId, currentPlayer } = snapshot;
   const isHost = room.host_user_id === currentUserId;
   const activePlayers = players.filter((p) => p.is_active);
+  const isRevealStage = room.status === "revealing" || room.status === "finished";
+  const containerWidth = isRevealStage ? "max-w-3xl" : "max-w-lg";
 
   return (
     <div className="min-h-dvh bg-background">
       <header className="sticky top-0 z-10 border-b border-slate-200 bg-surface/95 backdrop-blur-xs">
-        <div className="mx-auto flex max-w-lg items-center justify-between gap-3 px-4 py-3 sm:px-6">
+        <div
+          className={`mx-auto flex ${containerWidth} items-center justify-between gap-3 px-4 py-3 sm:px-6`}
+        >
           <div className="min-w-0">
             <p className="text-xs font-semibold uppercase tracking-widest text-slate-500">
               COM-PAR-TIR
@@ -245,7 +250,9 @@ export function RoomShellClient({ code }: RoomShellClientProps): ReactNode {
                   ? `${activePlayers.length}/${MAX_PLAYERS}`
                   : room.status === "playing"
                     ? `Ronda ${room.current_round + 1}/${room.total_rounds}`
-                    : "Revelación"}
+                    : room.status === "revealing"
+                      ? "Revelación"
+                      : "Resumen"}
               </span>
             </div>
           </div>
@@ -263,7 +270,7 @@ export function RoomShellClient({ code }: RoomShellClientProps): ReactNode {
       </header>
 
       <main className="p-4 sm:p-6">
-        <div className="mx-auto max-w-lg space-y-6">
+        <div className={`mx-auto ${containerWidth} space-y-6`}>
           {room.status === "lobby" ? (
             <RoomLobbyView
               room={room}
@@ -284,25 +291,12 @@ export function RoomShellClient({ code }: RoomShellClientProps): ReactNode {
               onRefresh={loadSnapshot}
             />
           ) : (
-            <section
-              aria-labelledby="revelacion-pendiente"
-              className="rounded-xl border border-slate-100 bg-surface p-6 text-center shadow-sm"
-            >
-              <Sparkles
-                className="mx-auto h-8 w-8 text-accent"
-                aria-hidden="true"
-              />
-              <h1
-                id="revelacion-pendiente"
-                className="mt-3 text-2xl font-bold tracking-tight text-slate-900"
-              >
-                ¡Todas las libretas están listas!
-              </h1>
-              <p className="mt-2 text-sm leading-relaxed text-slate-600">
-                La galería sincronizada página por página para reír con el
-                resultado llega en la Fase 3.
-              </p>
-            </section>
+            <RoomRevealView
+              room={room}
+              players={players}
+              isHost={isHost}
+              onRefresh={loadSnapshot}
+            />
           )}
         </div>
       </main>
@@ -347,3 +341,4 @@ export function RoomShellClient({ code }: RoomShellClientProps): ReactNode {
     </div>
   );
 }
+

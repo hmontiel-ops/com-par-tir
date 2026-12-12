@@ -2,9 +2,12 @@ import { ensureAnonymousSession } from "@/utils/auth/anonymous";
 import { createBrowserSupabaseClient } from "@/utils/supabase/client";
 import { getAssignedNotebookIndex } from "./rotation";
 import type {
+  AdvanceRevealResult,
   DrawingPayload,
   NotebookPageRecord,
+  NotebookRecord,
   PlayerRecord,
+  RevealNotebookEntry,
   RoomMembershipResult,
   RoomRecord,
   RoomSnapshot,
@@ -25,6 +28,9 @@ const PLAYER_COLUMNS =
 
 const PAGE_COLUMNS =
   "id, notebook_id, room_id, round_number, author_player_id, page_type, text_content, drawing_payload, is_skipped, created_at";
+
+const NOTEBOOK_COLUMNS =
+  "id, room_id, owner_player_id, notebook_index, created_at";
 
 export async function createRoom(
   displayName: string,
@@ -311,5 +317,108 @@ export async function skipInactivePlayer(
   }
 
   return { ok: true, data: data as SkipPlayerResult };
+}
+
+/**
+ * Loads all notebooks and pages for a room in `revealing` or `finished` state
+ * in two parallel flat queries (zero N+1), ordered deterministically by index
+ * and unique id tie-breaker.
+ */
+export async function fetchRevealBundle(
+  roomId: string,
+  players: readonly PlayerRecord[],
+): Promise<ActionResult<RevealNotebookEntry[]>> {
+  const supabase = createBrowserSupabaseClient();
+
+  const [notebooksRes, pagesRes] = await Promise.all([
+    supabase
+      .from("notebooks")
+      .select(NOTEBOOK_COLUMNS)
+      .eq("room_id", roomId)
+      .order("notebook_index", { ascending: true })
+      .order("id", { ascending: true }),
+    supabase
+      .from("notebook_pages")
+      .select(PAGE_COLUMNS)
+      .eq("room_id", roomId)
+      .order("round_number", { ascending: true })
+      .order("id", { ascending: true }),
+  ]);
+
+  if (notebooksRes.error) {
+    return {
+      ok: false,
+      message: `Error al cargar libretas en Supabase: ${notebooksRes.error.message}`,
+    };
+  }
+
+  if (pagesRes.error) {
+    return {
+      ok: false,
+      message: `Error al cargar páginas en Supabase: ${pagesRes.error.message}`,
+    };
+  }
+
+  const playerNameById = new Map(players.map((p) => [p.id, p.display_name]));
+  const pagesByNotebook = new Map<string, NotebookPageRecord[]>();
+
+  for (const page of (pagesRes.data ?? []) as NotebookPageRecord[]) {
+    const existing = pagesByNotebook.get(page.notebook_id);
+    if (existing) {
+      existing.push(page);
+    } else {
+      pagesByNotebook.set(page.notebook_id, [page]);
+    }
+  }
+
+  const entries: RevealNotebookEntry[] = (
+    (notebooksRes.data ?? []) as NotebookRecord[]
+  ).map((notebook) => ({
+    notebook,
+    ownerName: playerNameById.get(notebook.owner_player_id) ?? "Jugador",
+    pages: (pagesByNotebook.get(notebook.id) ?? []).sort(
+      (a, b) => a.round_number - b.round_number,
+    ),
+  }));
+
+  return { ok: true, data: entries };
+}
+
+export async function advanceReveal(
+  roomId: string,
+  direction: "next" | "prev",
+): Promise<ActionResult<AdvanceRevealResult>> {
+  const supabase = createBrowserSupabaseClient();
+  const { data, error } = await supabase.rpc("advance_reveal", {
+    p_room_id: roomId,
+    p_direction: direction,
+  });
+
+  if (error || !data) {
+    return {
+      ok: false,
+      message: error?.message ?? "No se pudo avanzar la revelación.",
+    };
+  }
+
+  return { ok: true, data: data as AdvanceRevealResult };
+}
+
+export async function resetRoomToLobby(
+  roomId: string,
+): Promise<ActionResult<{ room_id: string; status: "lobby" }>> {
+  const supabase = createBrowserSupabaseClient();
+  const { data, error } = await supabase.rpc("reset_room_to_lobby", {
+    p_room_id: roomId,
+  });
+
+  if (error || !data) {
+    return {
+      ok: false,
+      message: error?.message ?? "No se pudo reiniciar la sala.",
+    };
+  }
+
+  return { ok: true, data: data as { room_id: string; status: "lobby" } };
 }
 

@@ -102,3 +102,23 @@ export interface SkipPlayerResult {
   advanced: boolean;
 }
 
+export interface NotebookRecord {
+  id: string;
+  room_id: string;
+  owner_player_id: string;
+  notebook_index: number;
+  created_at: string;
+}
+
+export interface RevealNotebookEntry {
+  notebook: NotebookRecord;
+  ownerName: string;
+  pages: NotebookPageRecord[];
+}
+
+export interface AdvanceRevealResult {
+  status: RoomStatus;
+  reveal_notebook_index: number;
+  reveal_page_index: number;
+}
+
