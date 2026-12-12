@@ -12,6 +12,11 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Host/tooling directories not part of application source:
+    ".vercel/**",
+    ".agents/**",
+    ".agent/**",
+    ".claude/**",
   ]),
 ]);
 
