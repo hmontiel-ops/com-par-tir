@@ -62,6 +62,7 @@ One wrapper per external dependency. Using the underlying primitive directly is 
 | Room RPCs & snapshots (browser) | `src/utils/game/rooms.ts` | calling `supabase.rpc` or raw room queries in components |
 | Route access allowlist | `src/utils/auth/routes.ts` *(used by `src/proxy.ts`)* | duplicating public path checks |
 | Outbound HTTP | `src/utils/http/client.ts` *(wrapper with timeout and retries)* | bare `fetch` to an external host |
+| QR code generation | `src/utils/game/qr.ts` *(declarative matrix wrapper over `qrcode`)* | importing `qrcode` inline or using `dangerouslySetInnerHTML` |
 | *(each external API / LLM)* | *(its wrapper)* | building URLs or payloads at the call site |
 
 ## Project Rules

@@ -236,3 +236,4 @@ export async function downloadNotebookComic(
   anchor.remove();
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
+

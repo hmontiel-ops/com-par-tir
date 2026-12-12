@@ -26,3 +26,4 @@ describe("comic strip export helpers", () => {
     expect(buildComicFilename("AB23", "   ")).toBe("com-par-tir-ab23-libreta.png");
   });
 });
+

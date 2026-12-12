@@ -71,6 +71,7 @@ Icons are never placed inside a heading element — they sit beside it in a flex
 | Form field / label | `src/components/ui/FormField.tsx` | `min-h-11`, inline accessible error |
 | Drawing Canvas | `src/components/game/DrawingCanvas.tsx` | `touch-action: none` on `<canvas>` only; Undo + portal Clear modal |
 | Drawing Viewer | `src/components/game/DrawingViewer.tsx` | shared vector-stroke renderer (static in Guess; `prefers-reduced-motion`-aware stroke animation + replay in Reveal) |
+| QR Invite Modal | `src/components/game/QrInviteModal.tsx` | declarative SVG QR via `src/utils/game/qr.ts` inside shared portal `Modal` |
 
 ### Buttons
 - **Primary**: `bg-primary text-white rounded-xl` with `hover:bg-indigo-700` transition.

@@ -63,20 +63,21 @@ This document maintains the active infrastructure topology, authentication mecha
 
 | Job | Schedule (with timezone) | Auth | Max duration | Retention |
 | :--- | :--- | :--- | :--- | :--- |
-| *(planned: expired room cleanup)* | Daily 04:00 `America/Chicago` (10:00 UTC / 09:00 UTC DST) | Bearer `CRON_SECRET` (fail-closed) | 10s | Purge rooms past `expires_at` (24h TTL) |
+| `GET / POST /api/cron/cleanup-rooms` (`vercel.json`) | Daily `0 10 * * *` UTC (`04:00 CST / 05:00 CDT America/Chicago`) | Bearer `CRON_SECRET` (`timingSafeEqual`, fail-closed `503` if unset) | 10s | Deletes rooms past `expires_at` (24h TTL; cascades players, notebooks, pages) |
 
 ## Deployed Edge Functions / Serverless / API Routes
 
 | Function or route | Purpose | Auth Required |
 | :--- | :--- | :--- |
 | `GET /api/health` | Liveness and Supabase configuration status check | Public (allowlisted) |
+| `GET / POST /api/cron/cleanup-rooms` | Daily pruning of expired rooms (`expires_at < now()`) | Bearer `CRON_SECRET` (allowlisted `/api/cron/`) |
 
 ## Deployment
 
 - **Platform**: Vercel (Hobby / Free)
 - **Production URL**: *(pending Vercel project link — see Pending Manual Operations)*
 - **Preview Deploys**: No (direct commits to `main`)
-- **Rendering**: Static landing & invite routes (`/`, `/join`), partial prerender room route (`/room/[code]`) synced via Supabase Realtime; zero polling.
+- **Rendering**: Static landing, invite, icon & manifest routes (`/`, `/join`, `/icon.svg`, `/manifest.webmanifest`), partial prerender room route (`/room/[code]`) synced via Supabase Realtime (zero polling), and dynamic cron route (`/api/cron/cleanup-rooms`).
 
 ## Runbooks
 

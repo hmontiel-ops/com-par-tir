@@ -1,9 +1,11 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import { Check, Clock, Copy, Crown, Play, Users } from "lucide-react";
+import { Check, Clock, Copy, Crown, Play, QrCode, Users } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/Button";
+import { QrInviteModal } from "@/components/game/QrInviteModal";
+import { buildRoomInviteUrl } from "@/utils/game/qr";
 import {
   MAX_PLAYERS,
   MIN_PLAYERS,
@@ -33,10 +35,11 @@ export function RoomLobbyView({
   onStartGame,
 }: RoomLobbyViewProps): ReactNode {
   const [copiedLink, setCopiedLink] = useState(false);
+  const [qrModalOpen, setQrModalOpen] = useState(false);
   const missingPlayers = Math.max(0, MIN_PLAYERS - activePlayers.length);
 
   async function handleCopyInvite(): Promise<void> {
-    const inviteUrl = `${window.location.origin}/join?code=${room.code}`;
+    const inviteUrl = buildRoomInviteUrl(window.location.origin, room.code);
     try {
       await navigator.clipboard.writeText(inviteUrl);
       setCopiedLink(true);
@@ -67,7 +70,7 @@ export function RoomLobbyView({
         <p className="mt-2 text-sm text-slate-600">
           Comparte el enlace o dicta el código para que entren desde su celular.
         </p>
-        <div className="mt-4">
+        <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:justify-center">
           <Button
             variant="secondary"
             size="md"
@@ -80,11 +83,28 @@ export function RoomLobbyView({
               <Copy className="h-4 w-4" aria-hidden="true" />
             )}
             <span>
-              {copiedLink ? "Enlace copiado" : "Copiar enlace de invitación"}
+              {copiedLink ? "Enlace copiado" : "Copiar enlace"}
             </span>
+          </Button>
+          <Button
+            variant="accent"
+            size="md"
+            onClick={() => setQrModalOpen(true)}
+            className="w-full sm:w-auto"
+          >
+            <QrCode className="h-4 w-4" aria-hidden="true" />
+            <span>Mostrar código QR</span>
           </Button>
         </div>
       </section>
+
+      <QrInviteModal
+        open={qrModalOpen}
+        roomCode={room.code}
+        copied={copiedLink}
+        onCopyInvite={() => void handleCopyInvite()}
+        onClose={() => setQrModalOpen(false)}
+      />
 
       <section
         aria-labelledby="lista-jugadores"
