@@ -12,6 +12,7 @@ This document maintains the active infrastructure topology, authentication mecha
 
 ## Git Workflow & Deploys
 
+- **Repository**: `https://github.com/hmontiel-ops/com-par-tir.git`
 - **Workflow**: Commit directly to `main`
 - **What a push deploys**: Push to `main` deploys to production on Vercel (default Git integration once linked)
 - **Automatic guards**: `prebuild` runs `npm run check` (`.agents/team/team-check.sh`), `npm run typecheck` (`next typegen && tsc --noEmit`), and `npm run lint` (`eslint --max-warnings=0`); `npm run test` runs Vitest auth-boundary and env smoke tests
@@ -91,4 +92,4 @@ Steps a human must still perform outside the repo (apply a migration, flip a con
 
 | Operation | Why | Owner | Status |
 | :--- | :--- | :--- | :--- |
-| Initialize GitHub remote & link Vercel project (confirm push-to-`main` production deploy + add 4 env vars) | Required for production hosting | Owner | Pending |
+| Import `hmontiel-ops/com-par-tir` in Vercel (confirm push-to-`main` production deploy + add 4 env vars from `.env.local`) | Required for production hosting & daily room-cleanup cron | Owner | Pending |
