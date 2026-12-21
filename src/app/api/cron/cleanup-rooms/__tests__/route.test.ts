@@ -54,16 +54,22 @@ describe("GET /api/cron/cleanup-rooms", () => {
     expect(wrongTokenRes.status).toBe(401);
   });
 
-  it("deletes only expired rooms and returns count on valid bearer token", async () => {
+  it("deletes expired rooms, prunes >365d usage_events, and returns counts", async () => {
     process.env.CRON_SECRET = "super-secret-token-value-123456";
 
-    const selectMock = vi.fn().mockResolvedValue({
-      data: [{ id: "room-1" }, { id: "room-2" }],
-      error: null,
+    const fromMock = vi.fn((table: string) => {
+      const rows =
+        table === "rooms"
+          ? [{ id: "room-1" }, { id: "room-2" }]
+          : [{ id: "evt-1" }];
+      const selectMock = vi.fn().mockResolvedValue({
+        data: rows,
+        error: null,
+      });
+      const ltMock = vi.fn().mockReturnValue({ select: selectMock });
+      const deleteMock = vi.fn().mockReturnValue({ lt: ltMock });
+      return { delete: deleteMock };
     });
-    const ltMock = vi.fn().mockReturnValue({ select: selectMock });
-    const deleteMock = vi.fn().mockReturnValue({ lt: ltMock });
-    const fromMock = vi.fn().mockReturnValue({ delete: deleteMock });
 
     vi.mocked(createAdminSupabaseClient).mockReturnValue({
       from: fromMock,
@@ -76,10 +82,15 @@ describe("GET /api/cron/cleanup-rooms", () => {
     );
 
     expect(res.status).toBe(200);
-    const body = (await res.json()) as { deletedRooms: number; ranAt: string };
+    const body = (await res.json()) as {
+      deletedRooms: number;
+      prunedUsageEvents: number;
+      ranAt: string;
+    };
     expect(body.deletedRooms).toBe(2);
+    expect(body.prunedUsageEvents).toBe(1);
     expect(body.ranAt).toBeTruthy();
     expect(fromMock).toHaveBeenCalledWith("rooms");
-    expect(ltMock).toHaveBeenCalledWith("expires_at", expect.any(String));
+    expect(fromMock).toHaveBeenCalledWith("usage_events");
   });
 });

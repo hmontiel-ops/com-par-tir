@@ -45,7 +45,7 @@ Icons are never placed inside a heading element — they sit beside it in a flex
 
 ## 5. Spacing, Page Shell & Layout
 - **Base Spacing**: Use the standard Tailwind CSS spacing scale. Avoid arbitrary values (`px-[17px]`).
-- **The page shell** — mobile-first centered single-column shell for lobby and gameplay (`max-w-lg`), expanding to `max-w-3xl` for the Reveal gallery on tablets/TVs:
+- **The page shell** — mobile-first centered single-column shell for lobby and gameplay (`max-w-lg`), expanding to `max-w-3xl` for the Reveal/Voting gallery on tablets/TVs and `max-w-5xl` for the private `/stats` analytics dashboard:
   ```tsx
   <div className="min-h-dvh bg-background p-4 sm:p-6">
     <div className="mx-auto max-w-lg space-y-6">…</div>
@@ -72,7 +72,8 @@ Icons are never placed inside a heading element — they sit beside it in a flex
 | Drawing Canvas | `src/components/game/DrawingCanvas.tsx` | `touch-action: none` on `<canvas>` only; brush, flood-fill bucket, shapes, eraser, Undo/Redo + portal Clear modal |
 | Drawing Viewer | `src/components/game/DrawingViewer.tsx` | shared vector-stroke/fill renderer (static in Guess/Voting; `prefers-reduced-motion`-aware stroke animation + replay in Reveal) |
 | QR Invite Modal | `src/components/game/QrInviteModal.tsx` | declarative SVG QR via `src/utils/game/qr.ts` inside shared portal `Modal` |
-| Instagram Share Modal | `src/components/game/InstagramShareModal.tsx` | shared portal `Modal` handing `1080×1920` Story or `1080×1350` 4:5 Carousel PNGs to OS Web Share / download |
+| Instagram Share Modal | `src/components/game/InstagramShareModal.tsx` | shared portal `Modal` handing `1080×1920` Story, `1080×1350` 4:5 Carousel, or `1080px` vertical strip PNGs to OS Web Share / download |
+| Stats Dashboard & Login Gate | `src/components/stats/StatsLoginCard.tsx`, `src/components/stats/StatsDashboardClient.tsx` | passphrase login card (`FormField` + `Button`) and declarative SVG daily/hourly/weekday usage charts + sortable/filterable/paginated table |
 
 ### Buttons
 - **Primary**: `bg-primary text-white rounded-xl` with `hover:bg-indigo-700` transition.

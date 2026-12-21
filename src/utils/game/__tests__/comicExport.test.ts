@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+  COMIC_STRIP_WIDTH,
+  SINGLE_DRAWING_HEIGHT,
+  SINGLE_DRAWING_WIDTH,
   buildComicFilename,
   pairPagesForInstagramCarousel,
   wrapComicText,
@@ -27,7 +30,13 @@ function makeFakePage(
   };
 }
 
-describe("comic strip and Instagram export helpers", () => {
+describe("comic strip, single drawing, and Instagram export helpers", () => {
+  it("exports HiDPI dimensions for comic strips and individual drawings", () => {
+    expect(COMIC_STRIP_WIDTH).toBe(1080);
+    expect(SINGLE_DRAWING_WIDTH).toBe(1080);
+    expect(SINGLE_DRAWING_HEIGHT).toBe(1240);
+  });
+
   it("wraps Spanish phrases cleanly within maxCharsPerLine", () => {
     const lines = wrapComicText(
       "Un pingüino astronauta comiendo tacos voladores",
@@ -50,9 +59,12 @@ describe("comic strip and Instagram export helpers", () => {
     }
   });
 
-  it("builds safe ASCII PNG filenames with optional Instagram format suffixes", () => {
-    expect(buildComicFilename("HK7M", "Sofía Núñez!")).toBe(
-      "com-par-tir-hk7m-sofia-nunez.png",
+  it("builds safe ASCII PNG filenames for libretas, single drawings, and Instagram", () => {
+    expect(buildComicFilename("HK7M", "Sofía Núñez!", "libreta")).toBe(
+      "com-par-tir-hk7m-sofia-nunez-libreta.png",
+    );
+    expect(buildComicFilename("HK7M", "Martín", "dibujo-paso-2")).toBe(
+      "com-par-tir-hk7m-martin-dibujo-paso-2.png",
     );
     expect(buildComicFilename("HK7M", "Sofía Núñez!", "ig-historia")).toBe(
       "com-par-tir-hk7m-sofia-nunez-ig-historia.png",

@@ -1,21 +1,31 @@
 import {
+  FAST_MODE_MAX_ROUNDS,
   MAX_DISPLAY_NAME_LENGTH,
   MAX_PLAYERS,
   MIN_PLAYERS,
   ROOM_CODE_REGEX,
   type PageType,
+  type RoomRecord,
+  type RoundMode,
 } from "./types";
 
 /**
  * Deterministic right-pass notebook assignment matching Postgres
  * `public.assigned_notebook_index(seat, round, count)`.
+ *
+ * `playerCount` is always the number of seated notebooks `N` (`3..12`), even
+ * when a room plays in fast 5-round mode (`total_rounds = min(N, 5)`).
  */
 export function getAssignedNotebookIndex(
   seatIndex: number,
   roundNumber: number,
   playerCount: number,
 ): number {
-  if (!Number.isInteger(playerCount) || playerCount < MIN_PLAYERS || playerCount > MAX_PLAYERS) {
+  if (
+    !Number.isInteger(playerCount) ||
+    playerCount < MIN_PLAYERS ||
+    playerCount > MAX_PLAYERS
+  ) {
     throw new RangeError(
       `Cantidad de jugadores inválida: debe estar entre ${MIN_PLAYERS} y ${MAX_PLAYERS}.`,
     );
@@ -23,11 +33,47 @@ export function getAssignedNotebookIndex(
   if (!Number.isInteger(seatIndex) || seatIndex < 0 || seatIndex >= playerCount) {
     throw new RangeError(`Asiento inválido: ${seatIndex}.`);
   }
-  if (!Number.isInteger(roundNumber) || roundNumber < 0 || roundNumber >= playerCount) {
+  if (
+    !Number.isInteger(roundNumber) ||
+    roundNumber < 0 ||
+    roundNumber >= playerCount
+  ) {
     throw new RangeError(`Ronda inválida: ${roundNumber}.`);
   }
 
   return (((seatIndex - roundNumber) % playerCount) + playerCount) % playerCount;
+}
+
+/**
+ * Computes how many rounds a match will run for `playerCount` seated players,
+ * matching Postgres `public.start_game`.
+ */
+export function getEffectiveTotalRounds(
+  playerCount: number,
+  roundMode: RoundMode,
+): number {
+  if (
+    !Number.isInteger(playerCount) ||
+    playerCount < MIN_PLAYERS ||
+    playerCount > MAX_PLAYERS
+  ) {
+    throw new RangeError(
+      `Cantidad de jugadores inválida: debe estar entre ${MIN_PLAYERS} y ${MAX_PLAYERS}.`,
+    );
+  }
+  return roundMode === "fast"
+    ? Math.min(playerCount, FAST_MODE_MAX_ROUNDS)
+    : playerCount;
+}
+
+/**
+ * Resolves the seated notebook ring size `N` for an active match, falling back
+ * to `total_rounds` for any row that predated `notebook_count`.
+ */
+export function getRoomNotebookCount(
+  room: Pick<RoomRecord, "notebook_count" | "total_rounds">,
+): number {
+  return room.notebook_count > 0 ? room.notebook_count : room.total_rounds;
 }
 
 /**
@@ -62,4 +108,3 @@ export function validateDisplayName(raw: string): string | null {
   }
   return null;
 }
-

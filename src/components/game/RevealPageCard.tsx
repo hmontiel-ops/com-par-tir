@@ -1,7 +1,8 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { BookOpen, MessageSquare, Pencil } from "lucide-react";
+import { BookOpen, Download, MessageSquare, Pencil } from "lucide-react";
+import { Button } from "@/components/ui/Button";
 import { DrawingViewer } from "@/components/game/DrawingViewer";
 import type { NotebookPageRecord } from "@/utils/game/types";
 
@@ -10,6 +11,8 @@ export interface RevealPageCardProps {
   stepNumber: number;
   authorName: string;
   animateDrawing: boolean;
+  onDownloadDrawing?: () => void;
+  downloadingDrawing?: boolean;
 }
 
 export function RevealPageCard({
@@ -17,6 +20,8 @@ export function RevealPageCard({
   stepNumber,
   authorName,
   animateDrawing,
+  onDownloadDrawing,
+  downloadingDrawing = false,
 }: RevealPageCardProps): ReactNode {
   const isDrawing = page.page_type === "drawing";
   const isPrompt = page.page_type === "prompt";
@@ -32,6 +37,12 @@ export function RevealPageCard({
     : "bg-orange-50 text-orange-700";
 
   const Icon = isPrompt ? BookOpen : isDrawing ? Pencil : MessageSquare;
+
+  const canDownloadDrawing =
+    isDrawing &&
+    !page.is_skipped &&
+    (page.drawing_payload?.strokes.length ?? 0) > 0 &&
+    typeof onDownloadDrawing === "function";
 
   return (
     <article className="rounded-xl border border-slate-100 bg-surface p-5 shadow-sm">
@@ -50,12 +61,26 @@ export function RevealPageCard({
       </div>
 
       {isDrawing ? (
-        <div className="mx-auto mt-4 max-w-md">
+        <div className="mx-auto mt-4 max-w-md space-y-3">
           <DrawingViewer
             payload={page.drawing_payload}
             alt={`Dibujo de ${authorName}`}
             animate={animateDrawing}
           />
+          {canDownloadDrawing ? (
+            <div className="flex justify-end">
+              <Button
+                variant="secondary"
+                disabled={downloadingDrawing}
+                onClick={onDownloadDrawing}
+              >
+                <Download className="h-4 w-4 text-primary" aria-hidden="true" />
+                <span>
+                  {downloadingDrawing ? "Guardando..." : "Descargar dibujo"}
+                </span>
+              </Button>
+            </div>
+          ) : null}
         </div>
       ) : (
         <p
@@ -71,4 +96,3 @@ export function RevealPageCard({
     </article>
   );
 }
-

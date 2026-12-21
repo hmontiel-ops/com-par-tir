@@ -21,9 +21,11 @@ afterEach(() => {
 });
 
 describe("auth boundary allowlist", () => {
-  it("allows documented public routes and static metadata files", () => {
+  it("allows documented public routes, self-gated stats routes, and static metadata files", () => {
     expect(isPublicPath("/")).toBe(true);
     expect(isPublicPath("/join")).toBe(true);
+    expect(isPublicPath("/stats")).toBe(true);
+    expect(isPublicPath("/api/stats/session")).toBe(true);
     expect(isPublicPath("/manifest.webmanifest")).toBe(true);
     expect(isPublicPath("/favicon.ico")).toBe(true);
     expect(isPublicPath("/icon.svg")).toBe(true);
@@ -35,6 +37,10 @@ describe("auth boundary allowlist", () => {
   it("denies protected routes and prefix-bypass lookalikes by default", () => {
     expect(isPublicPath("/join-admin")).toBe(false);
     expect(isPublicPath("/joins")).toBe(false);
+    expect(isPublicPath("/stats-admin")).toBe(false);
+    expect(isPublicPath("/stats/export")).toBe(false);
+    expect(isPublicPath("/api/stats")).toBe(false);
+    expect(isPublicPath("/api/stats/session/extra")).toBe(false);
     expect(isPublicPath("/api/cron")).toBe(false);
     expect(isPublicPath("/api/cron-admin")).toBe(false);
     expect(isPublicPath("/room/ABCD")).toBe(false);
@@ -51,13 +57,17 @@ describe("auth boundary allowlist", () => {
 });
 
 describe("proxy auth boundary (cookie-less requests)", () => {
-  it("lets public pages and health check through without cookies", async () => {
+  it("lets public pages, self-gated stats login page, and health check through without game cookies", async () => {
     delete process.env.NEXT_PUBLIC_SUPABASE_URL;
     delete process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 
     const homeRes = await proxy(new NextRequest("http://localhost:3000/"));
     expect(homeRes.status).toBe(200);
     expect(homeRes.headers.get("location")).toBeNull();
+
+    const statsRes = await proxy(new NextRequest("http://localhost:3000/stats"));
+    expect(statsRes.status).toBe(200);
+    expect(statsRes.headers.get("location")).toBeNull();
 
     const healthRes = await proxy(
       new NextRequest("http://localhost:3000/api/health"),
@@ -91,4 +101,3 @@ describe("proxy auth boundary (cookie-less requests)", () => {
     expect(body.error).toBeTruthy();
   });
 });
-

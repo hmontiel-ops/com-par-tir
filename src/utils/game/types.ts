@@ -1,12 +1,15 @@
 export type RoomStatus = "lobby" | "playing" | "revealing" | "finished";
 export type RevealStage = "showing" | "voting" | "results";
 export type PromptCategory = "all" | "mexico" | "pop" | "absurd";
+export type RoundMode = "full" | "fast";
 export type PageType = "prompt" | "drawing" | "guess";
 export type RoundTimerSeconds = 45 | 60 | 90 | 120;
 export type DrawingActionKind = "stroke" | "fill";
+export type ExportEventFormat = "strip" | "drawing" | "ig_story" | "ig_feed";
 
 export const MIN_PLAYERS = 3;
 export const MAX_PLAYERS = 12;
+export const FAST_MODE_MAX_ROUNDS = 5;
 export const MAX_DISPLAY_NAME_LENGTH = 24;
 export const MAX_TEXT_CONTENT_LENGTH = 120;
 export const ROOM_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
@@ -21,6 +24,23 @@ export const TIMER_OPTIONS: ReadonlyArray<{
   { value: 60, label: "60 s" },
   { value: 90, label: "90 s" },
   { value: 120, label: "120 s" },
+];
+
+export const ROUND_MODE_OPTIONS: ReadonlyArray<{
+  value: RoundMode;
+  label: string;
+  description: string;
+}> = [
+  {
+    value: "full",
+    label: "Vuelta completa",
+    description: "Tantas rondas como jugadores en la sala",
+  },
+  {
+    value: "fast",
+    label: "Partida rápida (máx. 5 rondas)",
+    description: "Ideal para grupos de 6 a 12 personas; cierra en adivinanza",
+  },
 ];
 
 export const PROMPT_CATEGORY_OPTIONS: ReadonlyArray<{
@@ -56,8 +76,10 @@ export interface RoomRecord {
   status: RoomStatus;
   reveal_stage: RevealStage;
   prompt_category: PromptCategory;
+  round_mode: RoundMode;
   host_user_id: string;
   current_round: number;
+  notebook_count: number;
   total_rounds: number;
   round_timer_seconds: RoundTimerSeconds | null;
   round_started_at: string | null;
@@ -177,4 +199,77 @@ export interface NotebookVoteRecord {
 export interface CastVoteResult {
   voted_notebook_id: string;
   finalized: boolean;
+}
+
+export interface UsageTotals {
+  rooms_created: number;
+  players_joined: number;
+  spectators_joined: number;
+  matches_started: number;
+  matches_finished: number;
+  total_rounds_scheduled: number;
+  turns_submitted: number;
+  prompts_submitted: number;
+  drawings_submitted: number;
+  guesses_submitted: number;
+  notebooks_exported: number;
+  drawings_exported: number;
+  avg_players_per_match: number;
+}
+
+export interface UsageDailyPoint {
+  day: string;
+  rooms_created: number;
+  matches_started: number;
+  matches_finished: number;
+  players_joined: number;
+  turns_submitted: number;
+  exports_count: number;
+}
+
+export interface UsageHourlyPoint {
+  hour: number;
+  rooms_created: number;
+  matches_started: number;
+  turns_submitted: number;
+}
+
+export interface UsageWeekdayPoint {
+  isodow: number;
+  rooms_created: number;
+  matches_started: number;
+  players_joined: number;
+}
+
+export interface UsageKeyCount {
+  key: string;
+  count: number;
+}
+
+export interface UsageRecentMatch {
+  id: string;
+  started_at: string;
+  player_count: number;
+  total_rounds: number;
+  round_mode: RoundMode;
+  prompt_category: PromptCategory;
+  completed: boolean;
+}
+
+export interface UsageStatsSummary {
+  window_days: number;
+  timezone: string;
+  generated_at: string;
+  active_rooms_now: number;
+  all_time: UsageTotals;
+  window: UsageTotals;
+  daily_series: UsageDailyPoint[];
+  hourly_distribution: UsageHourlyPoint[];
+  weekday_distribution: UsageWeekdayPoint[];
+  breakdowns: {
+    by_round_mode: UsageKeyCount[];
+    by_prompt_category: UsageKeyCount[];
+    by_export_format: UsageKeyCount[];
+  };
+  recent_matches: UsageRecentMatch[];
 }

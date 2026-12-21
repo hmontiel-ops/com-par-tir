@@ -13,6 +13,7 @@ import {
   BookOpen,
   ChevronLeft,
   ChevronRight,
+  Download,
   RefreshCw,
   RotateCcw,
   Share2,
@@ -26,9 +27,14 @@ import { InstagramShareModal } from "@/components/game/InstagramShareModal";
 import { RevealPageCard } from "@/components/game/RevealPageCard";
 import { RoomVotingView } from "@/components/game/RoomVotingView";
 import {
+  downloadNotebookComic,
+  downloadSingleDrawing,
+} from "@/utils/game/comicExport";
+import {
   advanceReveal,
   fetchNotebookVotes,
   fetchRevealNotebooks,
+  recordExportEvent,
   resetRoomToLobby,
   setRevealNotebook,
   startVoting,
@@ -36,6 +42,7 @@ import {
 } from "@/utils/game/rooms";
 import { playRevealFlipSound } from "@/utils/game/sound";
 import type {
+  NotebookPageRecord,
   NotebookVoteRecord,
   PlayerRecord,
   RevealNotebookEntry,
@@ -72,6 +79,12 @@ export function RoomRevealView({
     null,
   );
   const [shareEntry, setShareEntry] = useState<RevealNotebookEntry | null>(
+    null,
+  );
+  const [downloadingNotebookId, setDownloadingNotebookId] = useState<
+    string | null
+  >(null);
+  const [downloadingPageId, setDownloadingPageId] = useState<string | null>(
     null,
   );
   const [resetModalOpen, setResetModalOpen] = useState(false);
@@ -251,6 +264,62 @@ export function RoomRevealView({
     }
   }
 
+  async function handleDownloadNotebook(
+    entry: RevealNotebookEntry,
+  ): Promise<void> {
+    if (downloadingNotebookId) return;
+    setDownloadingNotebookId(entry.notebook.id);
+    try {
+      await downloadNotebookComic(
+        entry,
+        room.code,
+        playerNameById,
+        winningNotebookIds.has(entry.notebook.id),
+      );
+      void recordExportEvent(room.id, "strip");
+      toast.success(`Libreta de ${entry.ownerName} descargada.`);
+    } catch (error) {
+      toast.error(
+        error instanceof Error
+          ? error.message
+          : "No se pudo descargar la libreta.",
+      );
+    } finally {
+      setDownloadingNotebookId(null);
+    }
+  }
+
+  async function handleDownloadDrawing(
+    entry: RevealNotebookEntry,
+    page: NotebookPageRecord,
+    stepNumber: number,
+    promptContext: string | null,
+  ): Promise<void> {
+    if (downloadingPageId) return;
+    setDownloadingPageId(page.id);
+    const authorName = playerNameById.get(page.author_player_id) ?? "Jugador";
+    try {
+      await downloadSingleDrawing({
+        page,
+        stepNumber,
+        authorName,
+        ownerName: entry.ownerName,
+        roomCode: room.code,
+        promptContext,
+      });
+      void recordExportEvent(room.id, "drawing");
+      toast.success(`Dibujo de ${authorName} descargado.`);
+    } catch (error) {
+      toast.error(
+        error instanceof Error
+          ? error.message
+          : "No se pudo descargar el dibujo.",
+      );
+    } finally {
+      setDownloadingPageId(null);
+    }
+  }
+
   async function handleConfirmReset(): Promise<void> {
     if (resetting) return;
     setResetting(true);
@@ -388,8 +457,8 @@ export function RoomRevealView({
               </h1>
               <p className="mt-1 text-sm text-slate-600">
                 {winningEntries.length > 0
-                  ? `Elegida por el grupo con ${topVoteCount} ${topVoteCount === 1 ? "voto" : "votos"}. Explora cualquier libreta o publícala en Instagram.`
-                  : "Se cerró la votación sin votos registrados. Explora todas las libretas abajo."}
+                  ? `Elegida por el grupo con ${topVoteCount} ${topVoteCount === 1 ? "voto" : "votos"}. Explora cualquier libreta, descárgala o publícala en Instagram.`
+                  : "Se cerró la votación sin votos registrados. Explora y descarga todas las libretas abajo."}
               </p>
             </div>
 
@@ -514,15 +583,41 @@ export function RoomRevealView({
       )}
 
       <div className="space-y-4">
-        {visiblePages.map((page, idx) => (
-          <RevealPageCard
-            key={page.id}
-            page={page}
-            stepNumber={idx + 1}
-            authorName={playerNameById.get(page.author_player_id) ?? "Jugador"}
-            animateDrawing={!isFinished && idx === visiblePages.length - 1}
-          />
-        ))}
+        {visiblePages.map((page, idx) => {
+          const prevPage = idx > 0 ? visiblePages[idx - 1] : null;
+          const promptContext =
+            prevPage &&
+            prevPage.page_type !== "drawing" &&
+            !prevPage.is_skipped
+              ? prevPage.text_content
+              : null;
+
+          return (
+            <RevealPageCard
+              key={page.id}
+              page={page}
+              stepNumber={idx + 1}
+              authorName={
+                playerNameById.get(page.author_player_id) ?? "Jugador"
+              }
+              animateDrawing={!isFinished && idx === visiblePages.length - 1}
+              downloadingDrawing={downloadingPageId === page.id}
+              onDownloadDrawing={
+                !isSpectator &&
+                page.page_type === "drawing" &&
+                !page.is_skipped
+                  ? () =>
+                      void handleDownloadDrawing(
+                        activeEntry,
+                        page,
+                        idx + 1,
+                        promptContext,
+                      )
+                  : undefined
+              }
+            />
+          );
+        })}
       </div>
 
       {notebookComplete && firstPage ? (
@@ -538,13 +633,29 @@ export function RoomRevealView({
               Así empezó vs. Así terminó
             </h2>
             {!isSpectator ? (
-              <Button
-                variant="accent"
-                onClick={() => setShareEntry(activeEntry)}
-              >
-                <Share2 className="h-4 w-4" aria-hidden="true" />
-                <span>Compartir en Instagram</span>
-              </Button>
+              <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap">
+                <Button
+                  variant="primary"
+                  disabled={downloadingNotebookId === activeEntry.notebook.id}
+                  onClick={() => void handleDownloadNotebook(activeEntry)}
+                  className="w-full sm:w-auto"
+                >
+                  <Download className="h-4 w-4" aria-hidden="true" />
+                  <span>
+                    {downloadingNotebookId === activeEntry.notebook.id
+                      ? "Descargando..."
+                      : "Descargar libreta"}
+                  </span>
+                </Button>
+                <Button
+                  variant="accent"
+                  onClick={() => setShareEntry(activeEntry)}
+                  className="w-full sm:w-auto"
+                >
+                  <Share2 className="h-4 w-4" aria-hidden="true" />
+                  <span>Compartir en Instagram</span>
+                </Button>
+              </div>
             ) : null}
           </div>
 
@@ -624,6 +735,7 @@ export function RoomRevealView({
       <InstagramShareModal
         open={shareEntry !== null}
         entry={shareEntry}
+        roomId={room.id}
         roomCode={room.code}
         playerNameById={playerNameById}
         isWinner={

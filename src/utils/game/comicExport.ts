@@ -1,13 +1,16 @@
 import { DRAWING_CANVAS_SIZE, drawStrokesOnContext } from "./drawing";
 import type { NotebookPageRecord, RevealNotebookEntry } from "./types";
 
-const STRIP_WIDTH = 560;
-const PADDING = 32;
-const CARD_WIDTH = STRIP_WIDTH - PADDING * 2;
-const HEADER_HEIGHT = 92;
-const FOOTER_HEIGHT = 56;
-const CARD_GAP = 20;
-const DRAWING_BOX_SIZE = CARD_WIDTH - 32;
+export const COMIC_STRIP_WIDTH = 1080;
+const PADDING = 56;
+const CARD_WIDTH = COMIC_STRIP_WIDTH - PADDING * 2;
+const HEADER_HEIGHT = 188;
+const FOOTER_HEIGHT = 96;
+const CARD_GAP = 32;
+const DRAWING_BOX_SIZE = CARD_WIDTH - 64;
+
+export const SINGLE_DRAWING_WIDTH = 1080;
+export const SINGLE_DRAWING_HEIGHT = 1240;
 
 export const IG_STORY_WIDTH = 1080;
 export const IG_STORY_HEIGHT = 1920;
@@ -20,6 +23,15 @@ export type InstagramShareResult =
   | { outcome: "shared"; count: number }
   | { outcome: "downloaded"; count: number }
   | { outcome: "cancelled" };
+
+export interface SingleDrawingExportOptions {
+  page: NotebookPageRecord;
+  stepNumber: number;
+  authorName: string;
+  ownerName: string;
+  roomCode: string;
+  promptContext?: string | null;
+}
 
 /**
  * Splits text cleanly into wrapped lines bounded by `maxCharsPerLine` for
@@ -93,13 +105,13 @@ function getPageLabel(page: NotebookPageRecord): string {
 
 function measurePageCardHeight(page: NotebookPageRecord): number {
   if (page.page_type === "drawing") {
-    return 56 + DRAWING_BOX_SIZE + 20;
+    return 108 + DRAWING_BOX_SIZE + 36;
   }
   const text = page.is_skipped
     ? "(Turno omitido)"
     : (page.text_content ?? "(Sin texto)");
   const lines = wrapComicText(text, 30);
-  return 58 + lines.length * 30 + 22;
+  return 112 + lines.length * 52 + 40;
 }
 
 function drawRoundedRect(
@@ -141,7 +153,7 @@ function renderDrawingIntoBox(
   const payload = page?.drawing_payload;
 
   ctx.save();
-  drawRoundedRect(ctx, boxX, boxY, boxSize, boxSize, 18);
+  drawRoundedRect(ctx, boxX, boxY, boxSize, boxSize, 20);
   ctx.clip();
 
   if (payload && !payload.skipped && payload.strokes.length > 0) {
@@ -158,25 +170,27 @@ function renderDrawingIntoBox(
     ctx.fillStyle = "#f8fafc";
     ctx.fillRect(boxX, boxY, boxSize, boxSize);
     ctx.fillStyle = "#64748b";
-    ctx.font = "600 22px Inter, ui-sans-serif, system-ui, sans-serif";
-    ctx.fillText("(Sin dibujo)", boxX + 32, boxY + boxSize / 2);
+    ctx.font = "600 24px Inter, ui-sans-serif, system-ui, sans-serif";
+    ctx.fillText("(Sin dibujo)", boxX + 36, boxY + boxSize / 2);
   }
   ctx.restore();
 
-  drawRoundedRect(ctx, boxX, boxY, boxSize, boxSize, 18);
+  drawRoundedRect(ctx, boxX, boxY, boxSize, boxSize, 20);
   ctx.strokeStyle = "#e2e8f0";
   ctx.lineWidth = 2;
   ctx.stroke();
 }
 
 /**
- * Renders a complete notebook chain into a vertical PNG Blob on an offscreen
- * Canvas 2D — zero network requests, zero `fetch()` on `blob:` URLs.
+ * Renders a complete notebook chain into a HiDPI `1080px`-wide vertical PNG
+ * Blob on an offscreen Canvas 2D — zero network requests, zero `fetch()` on
+ * `blob:` URLs.
  */
 export async function renderNotebookComicBlob(
   entry: RevealNotebookEntry,
   roomCode: string,
   playerNameById: ReadonlyMap<string, string>,
+  isWinner: boolean = false,
 ): Promise<Blob> {
   const cardHeights = entry.pages.map(measurePageCardHeight);
   const cardsTotal =
@@ -185,27 +199,33 @@ export async function renderNotebookComicBlob(
   const totalHeight = HEADER_HEIGHT + cardsTotal + FOOTER_HEIGHT + PADDING;
 
   const canvas = document.createElement("canvas");
-  canvas.width = STRIP_WIDTH;
+  canvas.width = COMIC_STRIP_WIDTH;
   canvas.height = totalHeight;
 
   const ctx = canvas.getContext("2d");
   if (!ctx) {
-    throw new Error("No se pudo inicializar el lienzo para exportar la imagen.");
+    throw new Error(
+      "No se pudo inicializar el lienzo para exportar la libreta.",
+    );
   }
 
   ctx.fillStyle = "#f8fafc";
-  ctx.fillRect(0, 0, STRIP_WIDTH, totalHeight);
+  ctx.fillRect(0, 0, COMIC_STRIP_WIDTH, totalHeight);
 
   ctx.fillStyle = "#4f46e5";
-  ctx.fillRect(0, 0, STRIP_WIDTH, HEADER_HEIGHT - 12);
+  ctx.fillRect(0, 0, COMIC_STRIP_WIDTH, HEADER_HEIGHT - 24);
 
   ctx.fillStyle = "#e0e7ff";
-  ctx.font = "700 12px Inter, ui-sans-serif, system-ui, sans-serif";
-  ctx.fillText(`COM-PAR-TIR  •  SALA ${roomCode.toUpperCase()}`, PADDING, 32);
+  ctx.font = "700 22px Inter, ui-sans-serif, system-ui, sans-serif";
+  ctx.fillText(
+    `COM-PAR-TIR  •  SALA ${roomCode.toUpperCase()}${isWinner ? "  •  LIBRETA GANADORA" : ""}`,
+    PADDING,
+    58,
+  );
 
   ctx.fillStyle = "#ffffff";
-  ctx.font = "700 22px Inter, ui-sans-serif, system-ui, sans-serif";
-  ctx.fillText(`Libreta de ${entry.ownerName}`, PADDING, 62);
+  ctx.font = "700 44px Inter, ui-sans-serif, system-ui, sans-serif";
+  ctx.fillText(`Libreta de ${entry.ownerName}`, PADDING, 118);
 
   let y = HEADER_HEIGHT;
 
@@ -214,39 +234,33 @@ export async function renderNotebookComicBlob(
     const cardH = cardHeights[i];
     const authorName = playerNameById.get(page.author_player_id) ?? "Jugador";
 
-    drawRoundedRect(ctx, PADDING, y, CARD_WIDTH, cardH, 16);
+    drawRoundedRect(ctx, PADDING, y, CARD_WIDTH, cardH, 24);
     ctx.fillStyle = "#ffffff";
     ctx.fill();
     ctx.strokeStyle = "#e2e8f0";
-    ctx.lineWidth = 1.5;
+    ctx.lineWidth = 2;
     ctx.stroke();
 
     ctx.fillStyle = page.page_type === "drawing" ? "#4f46e5" : "#ea580c";
-    ctx.font = "700 11px Inter, ui-sans-serif, system-ui, sans-serif";
-    ctx.fillText(`${i + 1}. ${getPageLabel(page)}`, PADDING + 16, y + 26);
+    ctx.font = "700 20px Inter, ui-sans-serif, system-ui, sans-serif";
+    ctx.fillText(`${i + 1}. ${getPageLabel(page)}`, PADDING + 32, y + 44);
 
     ctx.fillStyle = "#64748b";
-    ctx.font = "600 12px Inter, ui-sans-serif, system-ui, sans-serif";
-    ctx.fillText(`Por ${authorName}`, PADDING + 16, y + 44);
+    ctx.font = "600 22px Inter, ui-sans-serif, system-ui, sans-serif";
+    ctx.fillText(`Por ${authorName}`, PADDING + 32, y + 78);
 
     if (page.page_type === "drawing") {
-      renderDrawingIntoBox(
-        ctx,
-        page,
-        PADDING + 16,
-        y + 54,
-        DRAWING_BOX_SIZE,
-      );
+      renderDrawingIntoBox(ctx, page, PADDING + 32, y + 104, DRAWING_BOX_SIZE);
     } else {
       const text = page.is_skipped
         ? "(Turno omitido)"
         : (page.text_content ?? "(Sin texto)");
       const lines = wrapComicText(text, 30);
       ctx.fillStyle = page.is_skipped ? "#64748b" : "#0f172a";
-      ctx.font = "700 22px Inter, ui-sans-serif, system-ui, sans-serif";
+      ctx.font = "700 40px Inter, ui-sans-serif, system-ui, sans-serif";
 
       lines.forEach((line, idx) => {
-        ctx.fillText(line, PADDING + 16, y + 76 + idx * 30);
+        ctx.fillText(line, PADDING + 32, y + 144 + idx * 52);
       });
     }
 
@@ -254,8 +268,85 @@ export async function renderNotebookComicBlob(
   }
 
   ctx.fillStyle = "#64748b";
-  ctx.font = "600 12px Inter, ui-sans-serif, system-ui, sans-serif";
-  ctx.fillText("Hecho con COM-PAR-TIR", PADDING, totalHeight - 22);
+  ctx.font = "600 22px Inter, ui-sans-serif, system-ui, sans-serif";
+  ctx.fillText("Hecho con COM-PAR-TIR", PADDING, totalHeight - 38);
+
+  return canvasToPngBlob(canvas);
+}
+
+/**
+ * Renders an individual drawing page into an uncropped `1080x1240` PNG card
+ * preserving author credit, notebook owner, and preceding prompt/guess context.
+ */
+export async function renderSingleDrawingBlob(
+  options: SingleDrawingExportOptions,
+): Promise<Blob> {
+  const { page, stepNumber, authorName, ownerName, roomCode, promptContext } =
+    options;
+
+  const canvas = document.createElement("canvas");
+  canvas.width = SINGLE_DRAWING_WIDTH;
+  canvas.height = SINGLE_DRAWING_HEIGHT;
+
+  const ctx = canvas.getContext("2d");
+  if (!ctx) {
+    throw new Error(
+      "No se pudo inicializar el lienzo para exportar el dibujo.",
+    );
+  }
+
+  const pad = 56;
+  const boxSize = 900;
+  const cardW = SINGLE_DRAWING_WIDTH - pad * 2;
+
+  ctx.fillStyle = "#f8fafc";
+  ctx.fillRect(0, 0, SINGLE_DRAWING_WIDTH, SINGLE_DRAWING_HEIGHT);
+
+  ctx.fillStyle = "#4f46e5";
+  ctx.fillRect(0, 0, SINGLE_DRAWING_WIDTH, 168);
+
+  ctx.fillStyle = "#e0e7ff";
+  ctx.font = "700 20px Inter, ui-sans-serif, system-ui, sans-serif";
+  ctx.fillText(
+    `COM-PAR-TIR  •  SALA ${roomCode.toUpperCase()}  •  LIBRETA DE ${ownerName.toUpperCase()}`,
+    pad,
+    58,
+  );
+
+  ctx.fillStyle = "#ffffff";
+  ctx.font = "700 40px Inter, ui-sans-serif, system-ui, sans-serif";
+  ctx.fillText(`Dibujo por ${authorName}`, pad, 120);
+
+  drawRoundedRect(ctx, pad, 196, cardW, 968, 28);
+  ctx.fillStyle = "#ffffff";
+  ctx.fill();
+  ctx.strokeStyle = "#e2e8f0";
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  const cleanContext = promptContext?.trim();
+  if (cleanContext) {
+    const contextLine = wrapComicText(`«${cleanContext}»`, 42)[0] ?? "";
+    ctx.fillStyle = "#ea580c";
+    ctx.font = "700 22px Inter, ui-sans-serif, system-ui, sans-serif";
+    ctx.fillText(`PASO ${stepNumber}  •  ${contextLine}`, pad + 34, 240);
+  } else {
+    ctx.fillStyle = "#4f46e5";
+    ctx.font = "700 22px Inter, ui-sans-serif, system-ui, sans-serif";
+    ctx.fillText(`PASO ${stepNumber}  •  DIBUJO`, pad + 34, 240);
+  }
+
+  renderDrawingIntoBox(
+    ctx,
+    page,
+    (SINGLE_DRAWING_WIDTH - boxSize) / 2,
+    254,
+    boxSize,
+  );
+
+  ctx.fillStyle = "#64748b";
+  ctx.font = "600 20px Inter, ui-sans-serif, system-ui, sans-serif";
+  ctx.fillText("Hecho con COM-PAR-TIR", pad, SINGLE_DRAWING_HEIGHT - 30);
 
   return canvasToPngBlob(canvas);
 }
@@ -321,7 +412,6 @@ export async function renderInstagramStoryBlob(
         (idx < entry.pages.length - 1 || p !== firstPage),
     );
 
-  // "Así empezó" card
   drawRoundedRect(ctx, pad, 258, cardW, 204, 28);
   ctx.fillStyle = "#ffffff";
   ctx.fill();
@@ -344,7 +434,6 @@ export async function renderInstagramStoryBlob(
       ctx.fillText(line, pad + 32, 366 + idx * 46);
     });
 
-  // Featured drawing card
   const drawCardY = 492;
   const drawBoxSize = 824;
   drawRoundedRect(ctx, pad, drawCardY, cardW, 956, 28);
@@ -359,7 +448,11 @@ export async function renderInstagramStoryBlob(
     : "Jugador";
   ctx.fillStyle = "#4f46e5";
   ctx.font = "700 20px Inter, ui-sans-serif, system-ui, sans-serif";
-  ctx.fillText(`EL DIBUJO  •  POR ${drawAuthor.toUpperCase()}`, pad + 32, drawCardY + 48);
+  ctx.fillText(
+    `EL DIBUJO  •  POR ${drawAuthor.toUpperCase()}`,
+    pad + 32,
+    drawCardY + 48,
+  );
 
   renderDrawingIntoBox(
     ctx,
@@ -369,7 +462,6 @@ export async function renderInstagramStoryBlob(
     drawBoxSize,
   );
 
-  // "Así terminó" punchline card
   const endCardY = 1480;
   drawRoundedRect(ctx, pad, endCardY, cardW, 240, 28);
   ctx.fillStyle = "#fff7ed";
@@ -466,7 +558,9 @@ export async function renderInstagramCarouselBlobs(
     canvas.height = IG_FEED_HEIGHT;
     const ctx = canvas.getContext("2d");
     if (!ctx) {
-      throw new Error("No se pudo crear el lienzo para publicación de Instagram.");
+      throw new Error(
+        "No se pudo crear el lienzo para publicación de Instagram.",
+      );
     }
 
     ctx.fillStyle = "#f8fafc";
@@ -489,7 +583,11 @@ export async function renderInstagramCarouselBlobs(
 
     ctx.fillStyle = "#e0e7ff";
     ctx.font = "700 22px Inter, ui-sans-serif, system-ui, sans-serif";
-    ctx.fillText(`${idx + 1} / ${groups.length}`, IG_FEED_WIDTH - pad - 76, 116);
+    ctx.fillText(
+      `${idx + 1} / ${groups.length}`,
+      IG_FEED_WIDTH - pad - 76,
+      116,
+    );
 
     if (group.textPage && group.drawingPage) {
       const tAuthor =
@@ -545,7 +643,6 @@ export async function renderInstagramCarouselBlobs(
         760,
       );
     } else if (group.textPage) {
-      // Standalone final punchline card: "Así empezó vs. Así terminó"
       const gAuthor =
         playerNameById.get(group.textPage.author_player_id) ?? "Jugador";
 
@@ -647,9 +744,32 @@ export async function downloadNotebookComic(
   entry: RevealNotebookEntry,
   roomCode: string,
   playerNameById: ReadonlyMap<string, string>,
+  isWinner: boolean = false,
 ): Promise<void> {
-  const blob = await renderNotebookComicBlob(entry, roomCode, playerNameById);
-  triggerBlobDownload(blob, buildComicFilename(roomCode, entry.ownerName));
+  const blob = await renderNotebookComicBlob(
+    entry,
+    roomCode,
+    playerNameById,
+    isWinner,
+  );
+  triggerBlobDownload(
+    blob,
+    buildComicFilename(roomCode, entry.ownerName, "libreta"),
+  );
+}
+
+export async function downloadSingleDrawing(
+  options: SingleDrawingExportOptions,
+): Promise<void> {
+  const blob = await renderSingleDrawingBlob(options);
+  triggerBlobDownload(
+    blob,
+    buildComicFilename(
+      options.roomCode,
+      options.authorName,
+      `dibujo-paso-${options.stepNumber}`,
+    ),
+  );
 }
 
 /**
@@ -667,8 +787,20 @@ export async function shareNotebookToInstagram(
 ): Promise<InstagramShareResult> {
   const blobs =
     format === "story"
-      ? [await renderInstagramStoryBlob(entry, roomCode, playerNameById, isWinner)]
-      : await renderInstagramCarouselBlobs(entry, roomCode, playerNameById, isWinner);
+      ? [
+          await renderInstagramStoryBlob(
+            entry,
+            roomCode,
+            playerNameById,
+            isWinner,
+          ),
+        ]
+      : await renderInstagramCarouselBlobs(
+          entry,
+          roomCode,
+          playerNameById,
+          isWinner,
+        );
 
   const files = blobs.map(
     (blob, idx) =>
@@ -703,7 +835,6 @@ export async function shareNotebookToInstagram(
       if (error instanceof Error && error.name === "AbortError") {
         return { outcome: "cancelled" };
       }
-      // Fall through to deterministic download if OS share fails unexpectedly
     }
   }
 

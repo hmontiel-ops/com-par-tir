@@ -1,9 +1,18 @@
 "use client";
 
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from "react";
 import {
   AlertCircle,
+  BookOpen,
   CheckCircle2,
+  MessageSquare,
+  Pencil,
   Trophy,
   Tv,
   Vote,
@@ -18,6 +27,7 @@ import {
 } from "@/utils/game/rooms";
 import { playSubmitChime } from "@/utils/game/sound";
 import type {
+  NotebookPageRecord,
   PlayerRecord,
   RevealNotebookEntry,
   RoomRecord,
@@ -31,6 +41,32 @@ export interface RoomVotingViewProps {
   isSpectator: boolean;
   entries: readonly RevealNotebookEntry[];
   onRefresh: () => Promise<void>;
+}
+
+function getStepBadgeMeta(page: NotebookPageRecord): {
+  label: string;
+  tone: string;
+  Icon: typeof BookOpen;
+} {
+  if (page.page_type === "prompt") {
+    return {
+      label: "Palabra original",
+      tone: "bg-orange-50 text-orange-700",
+      Icon: BookOpen,
+    };
+  }
+  if (page.page_type === "drawing") {
+    return {
+      label: "Dibujo",
+      tone: "bg-indigo-50 text-primary",
+      Icon: Pencil,
+    };
+  }
+  return {
+    label: "Adivinanza",
+    tone: "bg-orange-50 text-orange-700",
+    Icon: MessageSquare,
+  };
 }
 
 export function RoomVotingView({
@@ -48,6 +84,11 @@ export function RoomVotingView({
   const [voteLoadError, setVoteLoadError] = useState<string | null>(null);
   const [votingId, setVotingId] = useState<string | null>(null);
   const [closingBusy, setClosingBusy] = useState(false);
+
+  const playerNameById = useMemo(
+    () => new Map(players.map((p) => [p.id, p.display_name])),
+    [players],
+  );
 
   const loadOwnVote = useCallback(async (): Promise<void> => {
     if (isSpectator || !currentPlayer) return;
@@ -153,8 +194,8 @@ export function RoomVotingView({
 
         <p className="mt-2 text-sm text-slate-600">
           {isSpectator
-            ? "Los jugadores están eligiendo su libreta favorita desde sus celulares."
-            : "Elige la libreta que más te hizo reír en esta ronda. No puedes votar por tu propia libreta."}
+            ? "Los jugadores están revisando cada paso de las libretas y eligiendo su favorita desde sus celulares."
+            : "Desliza dentro de cada tarjeta para ver todo el recorrido de dibujos y respuestas antes de votar. No puedes votar por tu propia libreta."}
         </p>
 
         {voteLoadError ? (
@@ -183,12 +224,6 @@ export function RoomVotingView({
             entry.notebook.owner_player_id === currentPlayer.id;
           const isSelected = selectedNotebookId === entry.notebook.id;
           const firstPage = entry.pages[0];
-          const featuredDrawing = entry.pages.find(
-            (p) =>
-              p.page_type === "drawing" &&
-              !p.is_skipped &&
-              (p.drawing_payload?.strokes.length ?? 0) > 0,
-          );
           const lastTextPage = [...entry.pages]
             .reverse()
             .find(
@@ -199,45 +234,54 @@ export function RoomVotingView({
           return (
             <article
               key={entry.notebook.id}
-              className={`flex flex-col justify-between rounded-xl border bg-surface p-5 shadow-sm transition-all duration-200 ${
+              className={`flex min-w-0 flex-col justify-between rounded-xl border bg-surface p-5 shadow-sm transition-all duration-200 ${
                 isSelected
                   ? "border-primary ring-2 ring-primary/30"
                   : "border-slate-100"
               }`}
             >
-              <div className="space-y-3">
-                <div className="flex items-center justify-between gap-2">
+              <div className="min-w-0 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <h2 className="text-lg font-semibold text-slate-900">
                     Libreta de {entry.ownerName}
                   </h2>
-                  {isOwnNotebook ? (
+                  <div className="flex items-center gap-1.5">
                     <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-600">
-                      Tu libreta
+                      {entry.pages.length}{" "}
+                      {entry.pages.length === 1 ? "paso" : "pasos"}
                     </span>
-                  ) : isSelected ? (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-green-100 px-2.5 py-0.5 text-xs font-semibold text-green-800">
-                      <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>Tu voto</span>
-                    </span>
-                  ) : null}
+                    {isOwnNotebook ? (
+                      <span className="rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-semibold text-primary">
+                        Tu libreta
+                      </span>
+                    ) : isSelected ? (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-green-100 px-2.5 py-0.5 text-xs font-semibold text-green-800">
+                        <CheckCircle2
+                          className="h-3.5 w-3.5"
+                          aria-hidden="true"
+                        />
+                        <span>Tu voto</span>
+                      </span>
+                    ) : null}
+                  </div>
                 </div>
 
-                <div className="grid grid-cols-1 gap-2 rounded-xl bg-slate-50 p-3 text-xs">
-                  <div>
+                <div className="grid grid-cols-1 gap-1.5 rounded-xl bg-orange-50/70 p-3 text-xs">
+                  <div className="min-w-0">
                     <span className="font-semibold uppercase tracking-wider text-slate-500">
                       Empezó con:{" "}
                     </span>
-                    <span className="font-bold text-slate-900">
+                    <span className="break-words font-bold text-slate-900">
                       {firstPage?.is_skipped
                         ? "(Turno omitido)"
                         : (firstPage?.text_content ?? "—")}
                     </span>
                   </div>
-                  <div>
+                  <div className="min-w-0">
                     <span className="font-semibold uppercase tracking-wider text-slate-500">
                       Terminó en:{" "}
                     </span>
-                    <span className="font-bold text-primary">
+                    <span className="break-words font-bold text-primary">
                       {lastTextPage && lastTextPage !== firstPage
                         ? lastTextPage.text_content
                         : "(Terminó en dibujo)"}
@@ -245,25 +289,67 @@ export function RoomVotingView({
                   </div>
                 </div>
 
-                {featuredDrawing?.drawing_payload ? (
-                  <div className="mx-auto max-w-56">
-                    <DrawingViewer
-                      payload={featuredDrawing.drawing_payload}
-                      alt={`Dibujo en la libreta de ${entry.ownerName}`}
-                    />
-                  </div>
-                ) : null}
+                <div
+                  role="region"
+                  aria-label={`Recorrido completo de la libreta de ${entry.ownerName}`}
+                  tabIndex={0}
+                  className="max-h-96 space-y-2.5 overflow-y-auto rounded-xl border border-slate-200 bg-slate-50 p-3 focus-visible:outline-2 focus-visible:outline-primary"
+                >
+                  {entry.pages.map((page, stepIdx) => {
+                    const { label, tone, Icon } = getStepBadgeMeta(page);
+                    const authorName =
+                      playerNameById.get(page.author_player_id) ?? "Jugador";
+
+                    return (
+                      <div
+                        key={page.id}
+                        className="rounded-xl border border-slate-100 bg-surface p-3 shadow-2xs"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-1.5">
+                          <span
+                            className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold ${tone}`}
+                          >
+                            <Icon className="h-3 w-3" aria-hidden="true" />
+                            <span>
+                              {stepIdx + 1}. {label}
+                            </span>
+                          </span>
+                          <span className="text-xs font-medium text-slate-500">
+                            Por {authorName}
+                          </span>
+                        </div>
+
+                        {page.page_type === "drawing" ? (
+                          <div className="mx-auto mt-2.5 max-w-56">
+                            <DrawingViewer
+                              payload={page.drawing_payload}
+                              alt={`Paso ${stepIdx + 1}: dibujo de ${authorName} en la libreta de ${entry.ownerName}`}
+                            />
+                          </div>
+                        ) : (
+                          <p
+                            className={`mt-2 break-words text-center text-sm font-bold ${
+                              page.is_skipped
+                                ? "italic text-slate-500"
+                                : "text-slate-900"
+                            }`}
+                          >
+                            {page.is_skipped
+                              ? "(Turno omitido)"
+                              : (page.text_content ?? "(Sin respuesta)")}
+                          </p>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
 
               {!isSpectator && currentPlayer?.is_active ? (
                 <div className="mt-4 pt-2">
                   <Button
                     variant={isSelected ? "primary" : "secondary"}
-                    disabled={
-                      isOwnNotebook ||
-                      votingId !== null ||
-                      closingBusy
-                    }
+                    disabled={isOwnNotebook || votingId !== null || closingBusy}
                     onClick={() => void handleCastVote(entry.notebook.id)}
                     className="w-full"
                   >
@@ -327,7 +413,7 @@ export function RoomVotingView({
               ) : selectedNotebookId ? (
                 "¡Voto enviado! Esperando al resto del grupo..."
               ) : (
-                "Toca tu libreta favorita para votar."
+                "Revisa el recorrido completo y vota por tu libreta favorita."
               )}
             </p>
           )}

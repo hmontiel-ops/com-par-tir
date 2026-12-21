@@ -1,6 +1,8 @@
 const PUBLIC_EXACT_PATHS: ReadonlySet<string> = new Set([
   "/",
   "/join",
+  "/stats",
+  "/api/stats/session",
   "/manifest.webmanifest",
   "/favicon.ico",
   "/robots.txt",
@@ -29,4 +31,3 @@ export function isPublicPath(pathname: string): boolean {
 export function isApiPath(pathname: string): boolean {
   return pathname === "/api" || pathname.startsWith("/api/");
 }
-

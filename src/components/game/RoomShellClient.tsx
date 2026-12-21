@@ -29,6 +29,7 @@ import {
   leaveRoomSpectator,
   startGame,
   updateRoomPromptCategory,
+  updateRoomRoundMode,
   updateRoomSettings,
 } from "@/utils/game/rooms";
 import {
@@ -41,6 +42,7 @@ import {
   MAX_PLAYERS,
   type PromptCategory,
   type RoomSnapshot,
+  type RoundMode,
   type RoundTimerSeconds,
 } from "@/utils/game/types";
 import { createBrowserSupabaseClient } from "@/utils/supabase/client";
@@ -210,6 +212,31 @@ export function RoomShellClient({ code }: RoomShellClientProps): ReactNode {
               room: {
                 ...prev.room,
                 prompt_category: result.data.prompt_category,
+              },
+            }
+          : prev,
+      );
+    } finally {
+      setActionBusy(false);
+    }
+  }
+
+  async function handleRoundModeChange(roundMode: RoundMode): Promise<void> {
+    if (!snapshot || actionBusy) return;
+    setActionBusy(true);
+    try {
+      const result = await updateRoomRoundMode(snapshot.room.id, roundMode);
+      if (!result.ok) {
+        toast.error(result.message);
+        return;
+      }
+      setSnapshot((prev) =>
+        prev
+          ? {
+              ...prev,
+              room: {
+                ...prev.room,
+                round_mode: result.data.round_mode,
               },
             }
           : prev,
@@ -396,6 +423,7 @@ export function RoomShellClient({ code }: RoomShellClientProps): ReactNode {
               actionBusy={actionBusy}
               onTimerChange={handleTimerChange}
               onPromptCategoryChange={handlePromptCategoryChange}
+              onRoundModeChange={handleRoundModeChange}
               onStartGame={handleStartGame}
             />
           ) : room.status === "playing" ? (

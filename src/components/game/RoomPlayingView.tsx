@@ -26,7 +26,10 @@ import { RoundWaitingCard } from "@/components/game/RoundWaitingCard";
 import { buildDrawingPayload, isDrawingEmpty } from "@/utils/game/drawing";
 import { pickRandomPrompt } from "@/utils/game/prompts";
 import { fetchAssignedPreviousPage, submitTurn } from "@/utils/game/rooms";
-import { getExpectedPageType } from "@/utils/game/rotation";
+import {
+  getExpectedPageType,
+  getRoomNotebookCount,
+} from "@/utils/game/rotation";
 import { playSubmitChime } from "@/utils/game/sound";
 import {
   MAX_TEXT_CONTENT_LENGTH,
@@ -53,6 +56,7 @@ export function RoomPlayingView({
   onRefresh,
 }: RoomPlayingViewProps): ReactNode {
   const pageType = getExpectedPageType(room.current_round);
+  const notebookCount = getRoomNotebookCount(room);
   const hasSubmitted =
     !currentPlayer.is_active ||
     currentPlayer.last_submitted_round >= room.current_round;
@@ -95,7 +99,7 @@ export function RoomPlayingView({
       room.id,
       currentPlayer.seat_index,
       room.current_round,
-      room.total_rounds,
+      notebookCount,
     );
 
     if (!result.ok) {
@@ -109,7 +113,7 @@ export function RoomPlayingView({
   }, [
     room.id,
     room.current_round,
-    room.total_rounds,
+    notebookCount,
     currentPlayer.seat_index,
   ]);
 
@@ -122,7 +126,7 @@ export function RoomPlayingView({
       room.id,
       currentPlayer.seat_index,
       room.current_round,
-      room.total_rounds,
+      notebookCount,
     ).then((result) => {
       if (!active) return;
       if (!result.ok) {
@@ -139,7 +143,7 @@ export function RoomPlayingView({
   }, [
     room.id,
     room.current_round,
-    room.total_rounds,
+    notebookCount,
     currentPlayer.seat_index,
     hasSubmitted,
   ]);

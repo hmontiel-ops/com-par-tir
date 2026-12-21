@@ -6,6 +6,7 @@ import {
   Clock,
   Copy,
   Crown,
+  Layers,
   Play,
   QrCode,
   Sparkles,
@@ -17,14 +18,18 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/Button";
 import { QrInviteModal } from "@/components/game/QrInviteModal";
 import { buildRoomInviteUrl } from "@/utils/game/qr";
+import { getEffectiveTotalRounds } from "@/utils/game/rotation";
 import {
+  FAST_MODE_MAX_ROUNDS,
   MAX_PLAYERS,
   MIN_PLAYERS,
   PROMPT_CATEGORY_OPTIONS,
+  ROUND_MODE_OPTIONS,
   TIMER_OPTIONS,
   type PlayerRecord,
   type PromptCategory,
   type RoomRecord,
+  type RoundMode,
   type RoundTimerSeconds,
 } from "@/utils/game/types";
 
@@ -37,6 +42,7 @@ export interface RoomLobbyViewProps {
   actionBusy: boolean;
   onTimerChange: (seconds: RoundTimerSeconds | null) => Promise<void>;
   onPromptCategoryChange: (category: PromptCategory) => Promise<void>;
+  onRoundModeChange: (roundMode: RoundMode) => Promise<void>;
   onStartGame: () => Promise<void>;
 }
 
@@ -49,6 +55,7 @@ export function RoomLobbyView({
   actionBusy,
   onTimerChange,
   onPromptCategoryChange,
+  onRoundModeChange,
   onStartGame,
 }: RoomLobbyViewProps): ReactNode {
   const [copiedLink, setCopiedLink] = useState(false);
@@ -59,6 +66,13 @@ export function RoomLobbyView({
   const selectedCategoryMeta =
     PROMPT_CATEGORY_OPTIONS.find((opt) => opt.value === room.prompt_category) ??
     PROMPT_CATEGORY_OPTIONS[0];
+  const selectedRoundModeMeta =
+    ROUND_MODE_OPTIONS.find((opt) => opt.value === room.round_mode) ??
+    ROUND_MODE_OPTIONS[0];
+  const projectedRounds =
+    activePlayers.length >= MIN_PLAYERS
+      ? getEffectiveTotalRounds(activePlayers.length, room.round_mode)
+      : null;
 
   async function handleCopyInvite(): Promise<void> {
     const inviteUrl = buildRoomInviteUrl(window.location.origin, room.code);
@@ -282,6 +296,72 @@ export function RoomLobbyView({
             </p>
           </div>
         )}
+      </section>
+
+      <section
+        aria-labelledby="modo-rondas"
+        className="rounded-xl border border-slate-100 bg-surface p-6 shadow-sm"
+      >
+        <div className="flex items-center gap-2">
+          <Layers className="h-5 w-5 text-primary" aria-hidden="true" />
+          <h2
+            id="modo-rondas"
+            className="text-lg font-semibold text-slate-900"
+          >
+            Duración de la partida
+          </h2>
+        </div>
+
+        {isHost ? (
+          <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+            {ROUND_MODE_OPTIONS.map((option) => {
+              const selected = room.round_mode === option.value;
+              return (
+                <button
+                  key={option.value}
+                  type="button"
+                  disabled={actionBusy}
+                  aria-pressed={selected}
+                  onClick={() => void onRoundModeChange(option.value)}
+                  className={`flex min-h-11 flex-col items-start rounded-xl border p-3.5 text-left transition-all duration-200 disabled:opacity-50 ${
+                    selected
+                      ? "border-primary bg-indigo-50/80 ring-1 ring-primary/30"
+                      : "border-slate-200 bg-surface hover:bg-slate-50"
+                  }`}
+                >
+                  <span
+                    className={`text-sm font-semibold ${
+                      selected ? "text-primary" : "text-slate-900"
+                    }`}
+                  >
+                    {option.label}
+                  </span>
+                  <span className="mt-0.5 text-xs text-slate-600">
+                    {option.description}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        ) : (
+          <div className="mt-2">
+            <p className="text-sm font-semibold text-slate-900">
+              {selectedRoundModeMeta.label}
+            </p>
+            <p className="mt-0.5 text-xs text-slate-600">
+              {selectedRoundModeMeta.description}
+            </p>
+          </div>
+        )}
+
+        {projectedRounds !== null ? (
+          <p className="mt-3 text-xs text-slate-600">
+            {room.round_mode === "fast" &&
+            activePlayers.length > FAST_MODE_MAX_ROUNDS
+              ? `Con ${activePlayers.length} jugadores se jugarán ${projectedRounds} rondas rápidas (cerrando en adivinanza).`
+              : `Con ${activePlayers.length} jugadores se jugarán ${projectedRounds} rondas.`}
+          </p>
+        ) : null}
       </section>
 
       <section

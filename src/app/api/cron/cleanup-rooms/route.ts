@@ -4,6 +4,8 @@ import { createAdminSupabaseClient } from "@/utils/supabase/admin";
 
 export const maxDuration = 10;
 
+const USAGE_EVENTS_RETENTION_DAYS = 365;
+
 function isAuthorizedBearer(
   authHeader: string | null,
   expectedSecret: string,
@@ -26,7 +28,6 @@ function isAuthorizedBearer(
 async function handleCleanup(request: NextRequest): Promise<NextResponse> {
   const cronSecret = process.env.CRON_SECRET?.trim();
 
-  // Fail closed when CRON_SECRET is unset
   if (!cronSecret) {
     return NextResponse.json(
       { error: "CRON_SECRET no está configurado en el servidor." },
@@ -42,27 +43,49 @@ async function handleCleanup(request: NextRequest): Promise<NextResponse> {
     );
   }
 
-  const ranAt = new Date().toISOString();
+  const nowMs = Date.now();
+  const ranAt = new Date(nowMs).toISOString();
+  const telemetryCutoff = new Date(
+    nowMs - USAGE_EVENTS_RETENTION_DAYS * 24 * 60 * 60 * 1000,
+  ).toISOString();
 
   try {
     const admin = createAdminSupabaseClient();
-    const { data, error } = await admin
-      .from("rooms")
-      .delete()
-      .lt("expires_at", ranAt)
-      .select("id");
+    const [roomsRes, eventsRes] = await Promise.all([
+      admin.from("rooms").delete().lt("expires_at", ranAt).select("id"),
+      admin
+        .from("usage_events")
+        .delete()
+        .lt("created_at", telemetryCutoff)
+        .select("id"),
+    ]);
 
-    if (error) {
-      console.error("[cron/cleanup-rooms] Supabase delete error:", error.message);
+    if (roomsRes.error) {
+      console.error(
+        "[cron/cleanup-rooms] Supabase rooms delete error:",
+        roomsRes.error.message,
+      );
       return NextResponse.json(
         { error: "No se pudieron limpiar las salas expiradas." },
         { status: 500, headers: { "Cache-Control": "no-store" } },
       );
     }
 
+    if (eventsRes.error) {
+      console.error(
+        "[cron/cleanup-rooms] Supabase usage_events prune error:",
+        eventsRes.error.message,
+      );
+      return NextResponse.json(
+        { error: "No se pudo aplicar la retención de métricas antiguas." },
+        { status: 500, headers: { "Cache-Control": "no-store" } },
+      );
+    }
+
     return NextResponse.json(
       {
-        deletedRooms: data?.length ?? 0,
+        deletedRooms: roomsRes.data?.length ?? 0,
+        prunedUsageEvents: eventsRes.data?.length ?? 0,
         ranAt,
       },
       { status: 200, headers: { "Cache-Control": "no-store" } },

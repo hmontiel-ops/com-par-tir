@@ -5,6 +5,7 @@ import type {
   AdvanceRevealResult,
   CastVoteResult,
   DrawingPayload,
+  ExportEventFormat,
   NotebookPageRecord,
   NotebookRecord,
   NotebookVoteRecord,
@@ -13,6 +14,7 @@ import type {
   RoomMembershipResult,
   RoomRecord,
   RoomSnapshot,
+  RoundMode,
   RoundTimerSeconds,
   SkipPlayerResult,
   SpectatorJoinResult,
@@ -24,7 +26,7 @@ export type ActionResult<T> =
   | { ok: false; message: string };
 
 const ROOM_COLUMNS =
-  "id, code, status, reveal_stage, prompt_category, host_user_id, current_round, total_rounds, round_timer_seconds, round_started_at, reveal_notebook_index, reveal_page_index, expires_at, created_at, updated_at";
+  "id, code, status, reveal_stage, prompt_category, round_mode, host_user_id, current_round, notebook_count, total_rounds, round_timer_seconds, round_started_at, reveal_notebook_index, reveal_page_index, expires_at, created_at, updated_at";
 
 const PLAYER_COLUMNS =
   "id, room_id, user_id, display_name, seat_index, is_active, last_submitted_round, has_voted, wins_count, joined_at";
@@ -184,6 +186,30 @@ export async function updateRoomPromptCategory(
   };
 }
 
+export async function updateRoomRoundMode(
+  roomId: string,
+  roundMode: RoundMode,
+): Promise<ActionResult<{ room_id: string; round_mode: RoundMode }>> {
+  const supabase = createBrowserSupabaseClient();
+  const { data, error } = await supabase.rpc("update_room_round_mode", {
+    p_room_id: roomId,
+    p_round_mode: roundMode,
+  });
+
+  if (error || !data) {
+    return {
+      ok: false,
+      message:
+        error?.message ?? "No se pudo actualizar el modo de rondas.",
+    };
+  }
+
+  return {
+    ok: true,
+    data: data as { room_id: string; round_mode: RoundMode },
+  };
+}
+
 export async function startGame(
   roomId: string,
 ): Promise<ActionResult<{ room_id: string }>> {
@@ -332,7 +358,7 @@ export async function fetchAssignedPreviousPage(
   roomId: string,
   seatIndex: number,
   currentRound: number,
-  totalRounds: number,
+  notebookCount: number,
 ): Promise<ActionResult<NotebookPageRecord | null>> {
   if (currentRound <= 0) {
     return { ok: true, data: null };
@@ -341,7 +367,7 @@ export async function fetchAssignedPreviousPage(
   const assignedIndex = getAssignedNotebookIndex(
     seatIndex,
     currentRound,
-    totalRounds,
+    notebookCount,
   );
   const supabase = createBrowserSupabaseClient();
 
@@ -642,4 +668,29 @@ export async function resetRoomToLobby(
   }
 
   return { ok: true, data: data as { room_id: string; status: "lobby" } };
+}
+
+/**
+ * Records an anonymous export metric (`strip`, `drawing`, `ig_story`, `ig_feed`)
+ * for room members during Reveal/Results without blocking local file downloads.
+ */
+export async function recordExportEvent(
+  roomId: string,
+  exportFormat: ExportEventFormat,
+): Promise<ActionResult<{ recorded: boolean }>> {
+  const supabase = createBrowserSupabaseClient();
+  const { data, error } = await supabase.rpc("record_export_event", {
+    p_room_id: roomId,
+    p_export_format: exportFormat,
+  });
+
+  if (error || !data) {
+    return {
+      ok: false,
+      message:
+        error?.message ?? "No se pudo registrar la métrica de descarga.",
+    };
+  }
+
+  return { ok: true, data: data as { recorded: boolean } };
 }

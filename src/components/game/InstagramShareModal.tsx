@@ -10,11 +10,13 @@ import {
   shareNotebookToInstagram,
   type InstagramShareFormat,
 } from "@/utils/game/comicExport";
+import { recordExportEvent } from "@/utils/game/rooms";
 import type { RevealNotebookEntry } from "@/utils/game/types";
 
 export interface InstagramShareModalProps {
   open: boolean;
   entry: RevealNotebookEntry | null;
+  roomId: string;
   roomCode: string;
   playerNameById: ReadonlyMap<string, string>;
   isWinner: boolean;
@@ -24,6 +26,7 @@ export interface InstagramShareModalProps {
 export function InstagramShareModal({
   open,
   entry,
+  roomId,
   roomCode,
   playerNameById,
   isWinner,
@@ -46,6 +49,13 @@ export function InstagramShareModal({
         playerNameById,
         isWinner,
       );
+
+      if (result.outcome === "shared" || result.outcome === "downloaded") {
+        void recordExportEvent(
+          roomId,
+          format === "story" ? "ig_story" : "ig_feed",
+        );
+      }
 
       if (result.outcome === "shared") {
         toast.success("Imagen enviada a Instagram.");
@@ -73,14 +83,15 @@ export function InstagramShareModal({
     if (!entry || busyMode) return;
     setBusyMode("strip");
     try {
-      await downloadNotebookComic(entry, roomCode, playerNameById);
-      toast.success(`Tira completa de ${entry.ownerName} guardada.`);
+      await downloadNotebookComic(entry, roomCode, playerNameById, isWinner);
+      void recordExportEvent(roomId, "strip");
+      toast.success(`Libreta de ${entry.ownerName} descargada.`);
       onClose();
     } catch (error) {
       toast.error(
         error instanceof Error
           ? error.message
-          : "No se pudo guardar la tira completa.",
+          : "No se pudo guardar la libreta completa.",
       );
     } finally {
       setBusyMode(null);
@@ -177,10 +188,11 @@ export function InstagramShareModal({
           <div className="flex items-center justify-between gap-3">
             <div className="min-w-0 flex-1">
               <h3 className="text-sm font-semibold text-slate-900">
-                Tira cómica completa
+                Tira cómica completa (1080 px)
               </h3>
               <p className="mt-0.5 text-xs text-slate-600">
-                Descarga una sola imagen vertical con toda la libreta.
+                Descarga una sola imagen vertical en alta definición con toda la
+                libreta.
               </p>
             </div>
             <Button

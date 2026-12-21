@@ -36,20 +36,25 @@ This document maintains the active infrastructure topology, authentication mecha
 | `20261212125013_voting_and_spectator_rls_policies.sql` | 2026-12-12 | Updated `private.*` RLS helpers for TV spectators & vote anti-peeking + `private.finalize_room_voting` |
 | `20261212125911_voting_and_spectator_new_rpcs.sql` | 2026-12-12 | Added `update_room_prompt_category`, `join_room_spectator`, `set_reveal_notebook`, `start_voting`, `cast_notebook_vote`, `finish_voting`, and host-paced `advance_reveal` |
 | `20261212130005_room_phase_triggers_and_spectator_lifecycle.sql` | 2026-12-12 | Added `room_spectators.is_active`, `leave_room_spectator`, phase-reset/mid-vote triggers, and privilege assertions |
+| `20261221032200_add_round_mode_and_usage_events_schema.sql` | 2026-12-21 | Added `rooms.round_mode`, `rooms.notebook_count`, append-only `public.usage_events` (`service_role` only), and `private.log_usage_event` |
+| `20261221032230_round_mode_rotation_and_telemetry_rpcs.sql` | 2026-12-21 | Added `update_room_round_mode`, decoupled `notebook_count` ring modulo from `total_rounds` for fast 5-round games, and instrumented core RPC telemetry |
+| `20261221032300_export_telemetry_and_stats_summary_rpcs.sql` | 2026-12-21 | Added `record_export_event` and `service_role`-only `get_usage_stats_summary` (`America/Chicago` SQL aggregations) |
 
 ## Access Control Model
 
-- **Public routes** (default-deny allowlist in `src/utils/auth/routes.ts`, enforced by `src/proxy.ts`): `/`, `/join`, `/manifest.webmanifest`, `/favicon.ico`, `/robots.txt`, `/sitemap.xml`, `/icon*.{svg,png,ico}`, `/api/health`, and `/api/cron/` *(bearer-authenticated)*
-- **Where authorization is enforced**: See `DATABASE_SCHEMA.md` → RLS Posture (room-scoped RLS policies + server-side atomic RPCs); `src/proxy.ts` fails closed on unauthenticated or unconfigured protected routes
-- **Roles / capabilities**: Room `host` vs seated `player` vs non-playing TV `spectator` (resolved server-side from `rooms.host_user_id`, `players`, and `room_spectators`)
+- **Public & self-gated routes** (default-deny allowlist in `src/utils/auth/routes.ts`, enforced by `src/proxy.ts`): `/`, `/join`, `/stats` *(self-gated by `ADMIN_STATS_KEY` + signed `HttpOnly` cookie `cpt_stats_session`)*, `/api/stats/session` *(passphrase verification endpoint)*, `/manifest.webmanifest`, `/favicon.ico`, `/robots.txt`, `/sitemap.xml`, `/icon*.{svg,png,ico}`, `/api/health`, and `/api/cron/` *(bearer-authenticated)*
+- **Where authorization is enforced**: See `DATABASE_SCHEMA.md` → RLS Posture (room-scoped RLS policies + server-side atomic RPCs); `src/proxy.ts` fails closed on unauthenticated or unconfigured protected routes; `/stats` fails closed on missing `ADMIN_STATS_KEY` or unverified `cpt_stats_session` cookie
+- **Roles / capabilities**: Room `host` vs seated `player` vs non-playing TV `spectator` (resolved server-side from `rooms.host_user_id`, `players`, and `room_spectators`); owner stats viewer gated separately via `src/utils/auth/statsAdmin.ts`
 
 ## Game Configuration (Settled)
 
 - **Players per room**: 3–12 seated players (+ up to 10 non-playing TV/display spectator screens via `Modo TV`)
+- **Match duration modes**: Host chooses `Vuelta completa` (`N` rounds, default) or `Partida rápida` (`LEAST(N, 5)` rounds, always closing on a guess while passing across all `N` notebooks)
 - **Round 1 prompts**: Players can write their own noun/phrase or tap "Sugerir palabra" from the Host-selected theme pack (`all | mexico | pop | absurd`)
 - **Canvas tools**: Freehand marker, scanline flood-fill paint bucket (`kind: "fill"`), straight line, rectangle, circle, eraser, 10 colors, 3 widths, Undo/Redo, and Clear modal
-- **Post-round show & voting**: Host guides all screens notebook-by-notebook (`reveal_stage = 'showing'`), opens best-notebook voting (`'voting'`, no self-votes), reveals Winner Podium + session trophy counts (`'results'` / `finished`), and resets for the next match (`Siguiente partida`)
-- **Instagram & comic sharing**: Client-side Canvas `1080×1920` Story (9:16), `1080×1350` Feed Carousel (4:5), and full vertical strip handed to mobile OS share sheet via `navigator.share({ files })` (with PNG download fallback on desktop)
+- **Post-round show & voting**: Host guides all screens notebook-by-notebook (`reveal_stage = 'showing'`), opens best-notebook voting (`'voting'`, no self-votes, each card showing a scrollable stack of **all** prompts, drawings, and guesses in the libreta), reveals Winner Podium + session trophy counts (`'results'` / `finished`), and resets for the next match (`Siguiente partida`)
+- **Libreta, single-drawing & Instagram exports**: One-tap `1080px` vertical libreta PNG download (`Descargar libreta`), one-tap `1080×1240` individual drawing card PNG download (`Descargar dibujo`), plus `1080×1920` Story (9:16) and `1080×1350` Feed Carousel (4:5) handed to mobile OS share sheet via `navigator.share({ files })` (with PNG download fallback on desktop)
+- **Usage telemetry**: Anonymous event rows in `public.usage_events` (decoupled from 24h room deletion) aggregated in SQL (`America/Chicago`) and surfaced on `/stats`
 - **Round timer & audio**: Optional host-configured timer (`45/60/90/120 s`) with muteable synthesized Web Audio + haptic cues
 
 ## Environment Variables
@@ -58,8 +63,9 @@ This document maintains the active infrastructure topology, authentication mecha
 | :--- | :--- | :--- | :--- |
 | `NEXT_PUBLIC_SUPABASE_URL` | Supabase project URL | client | All database & realtime calls |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Supabase public anon key (scoped by RLS) | client | Browser & server user-scoped queries |
-| `SUPABASE_SERVICE_ROLE_KEY` | Privileged admin operations (e.g. scheduled room cleanup) | server-only | Scheduled pruning job only |
+| `SUPABASE_SERVICE_ROLE_KEY` | Privileged admin operations (scheduled room cleanup & `/stats` SQL summary) | server-only | Scheduled pruning job & `/stats` |
 | `CRON_SECRET` | Bearer token authenticating scheduled cleanup endpoint | server-only | Scheduled room cleanup |
+| `ADMIN_STATS_KEY` | Secret passphrase gating `/stats` and signing `cpt_stats_session` `HttpOnly` cookies | server-only | Private `/stats` usage dashboard |
 
 ## External Services & Plan Limits
 
@@ -72,21 +78,22 @@ This document maintains the active infrastructure topology, authentication mecha
 
 | Job | Schedule (with timezone) | Auth | Max duration | Retention |
 | :--- | :--- | :--- | :--- | :--- |
-| `GET / POST /api/cron/cleanup-rooms` (`vercel.json`) | Daily `0 10 * * *` UTC (`04:00 CST / 05:00 CDT America/Chicago`) | Bearer `CRON_SECRET` (`timingSafeEqual`, fail-closed `503` if unset) | 10s | Deletes rooms past `expires_at` (24h TTL; cascades players, notebooks, pages) |
+| `GET / POST /api/cron/cleanup-rooms` (`vercel.json`) | Daily `0 10 * * *` UTC (`04:00 CST / 05:00 CDT America/Chicago`) | Bearer `CRON_SECRET` (`timingSafeEqual`, fail-closed `503` if unset) | 10s | Deletes rooms past `expires_at` (24h TTL; cascades players, notebooks, pages) and prunes `usage_events` older than 365 days |
 
 ## Deployed Edge Functions / Serverless / API Routes
 
 | Function or route | Purpose | Auth Required |
 | :--- | :--- | :--- |
 | `GET /api/health` | Liveness and Supabase configuration status check | Public (allowlisted) |
-| `GET / POST /api/cron/cleanup-rooms` | Daily pruning of expired rooms (`expires_at < now()`) | Bearer `CRON_SECRET` (allowlisted `/api/cron/`) |
+| `GET / POST /api/cron/cleanup-rooms` | Daily pruning of expired rooms (`expires_at < now()`) and >365d `usage_events` | Bearer `CRON_SECRET` (allowlisted `/api/cron/`) |
+| `POST /api/stats/session` | Verifies `ADMIN_STATS_KEY` (`timingSafeEqual`) and sets/clears `cpt_stats_session` `HttpOnly` cookie | `ADMIN_STATS_KEY` passphrase (fail-closed `503` if unset) |
 
 ## Deployment
 
 - **Platform**: Vercel (Hobby / Free)
 - **Production URL**: *(pending Vercel project link — see Pending Manual Operations)*
 - **Preview Deploys**: No (direct commits to `main`)
-- **Rendering**: Static landing, invite, icon & manifest routes (`/`, `/join`, `/icon.svg`, `/manifest.webmanifest`), partial prerender room route (`/room/[code]`) synced via Supabase Realtime (zero polling), and dynamic API routes (`/api/health`, `/api/cron/cleanup-rooms`).
+- **Rendering**: Static landing, invite, icon & manifest routes (`/`, `/join`, `/icon.svg`, `/manifest.webmanifest`), partial prerender room & stats routes (`/room/[code]`, `/stats`), and dynamic API routes (`/api/health`, `/api/cron/cleanup-rooms`, `/api/stats/session`).
 
 ## Runbooks
 
@@ -101,3 +108,4 @@ Steps a human must still perform outside the repo (apply a migration, flip a con
 | Operation | Why | Owner | Status |
 | :--- | :--- | :--- | :--- |
 | Import `hmontiel-ops/com-par-tir` in Vercel (confirm push-to-`main` production deploy + add 4 env vars from `.env.local`) | Required for production hosting & daily room-cleanup cron | Owner | Completed (2026-12-12) |
+| Add `ADMIN_STATS_KEY` to Vercel Project Settings → Environment Variables (Production) and redeploy | Required to enable `/stats` on production (fails closed with an explicit notice until set) | Owner | Pending |
