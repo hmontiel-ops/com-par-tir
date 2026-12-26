@@ -2,8 +2,10 @@ import { ensureAnonymousSession } from "@/utils/auth/anonymous";
 import { createBrowserSupabaseClient } from "@/utils/supabase/client";
 import { getAssignedNotebookIndex } from "./rotation";
 import type {
+  ActiveRoomSummary,
   AdvanceRevealResult,
   CastVoteResult,
+  ClaimPromptSuggestionResult,
   DrawingPayload,
   ExportEventFormat,
   NotebookPageRecord,
@@ -11,6 +13,7 @@ import type {
   NotebookVoteRecord,
   PlayerRecord,
   PromptCategory,
+  RejoinMatchResult,
   RoomMembershipResult,
   RoomRecord,
   RoomSnapshot,
@@ -435,6 +438,31 @@ export async function submitTurn(
   return { ok: true, data: data as SubmitTurnResult };
 }
 
+/**
+ * Claims an unused prompt suggestion atomically on the server so no two players
+ * (or consecutive matches in the same room) are dealt the same starting word.
+ */
+export async function claimPromptSuggestion(
+  roomId: string,
+  candidates: readonly string[],
+): Promise<ActionResult<ClaimPromptSuggestionResult>> {
+  const supabase = createBrowserSupabaseClient();
+  const { data, error } = await supabase.rpc("claim_prompt_suggestion", {
+    p_room_id: roomId,
+    p_candidates: [...candidates],
+  });
+
+  if (error || !data) {
+    return {
+      ok: false,
+      message:
+        error?.message ?? "No se pudo obtener una palabra sugerida nueva.",
+    };
+  }
+
+  return { ok: true, data: data as ClaimPromptSuggestionResult };
+}
+
 export async function skipInactivePlayer(
   roomId: string,
   targetPlayerId: string,
@@ -453,6 +481,125 @@ export async function skipInactivePlayer(
   }
 
   return { ok: true, data: data as SkipPlayerResult };
+}
+
+export async function kickLobbyPlayer(
+  roomId: string,
+  targetPlayerId: string,
+): Promise<ActionResult<{ removed_player_id: string; room_id: string }>> {
+  const supabase = createBrowserSupabaseClient();
+  const { data, error } = await supabase.rpc("kick_lobby_player", {
+    p_room_id: roomId,
+    p_target_player_id: targetPlayerId,
+  });
+
+  if (error || !data) {
+    return {
+      ok: false,
+      message: error?.message ?? "No se pudo quitar al jugador de la sala.",
+    };
+  }
+
+  return {
+    ok: true,
+    data: data as { removed_player_id: string; room_id: string },
+  };
+}
+
+export async function rejoinActiveMatch(
+  roomId: string,
+): Promise<ActionResult<RejoinMatchResult>> {
+  const supabase = createBrowserSupabaseClient();
+  const { data, error } = await supabase.rpc("rejoin_active_match", {
+    p_room_id: roomId,
+  });
+
+  if (error || !data) {
+    return {
+      ok: false,
+      message:
+        error?.message ?? "No se pudo reactivar tu lugar en la partida.",
+    };
+  }
+
+  return { ok: true, data: data as RejoinMatchResult };
+}
+
+export async function claimRoomHost(
+  roomId: string,
+): Promise<ActionResult<{ room_id: string; host_user_id: string }>> {
+  const supabase = createBrowserSupabaseClient();
+  const { data, error } = await supabase.rpc("claim_room_host", {
+    p_room_id: roomId,
+  });
+
+  if (error || !data) {
+    return {
+      ok: false,
+      message:
+        error?.message ?? "No se pudo transferir el control de la sala.",
+    };
+  }
+
+  return {
+    ok: true,
+    data: data as { room_id: string; host_user_id: string },
+  };
+}
+
+export async function touchPlayerPresence(
+  roomId: string,
+): Promise<ActionResult<{ ok: boolean }>> {
+  const supabase = createBrowserSupabaseClient();
+  const { data, error } = await supabase.rpc("touch_player_presence", {
+    p_room_id: roomId,
+  });
+
+  if (error || !data) {
+    return {
+      ok: false,
+      message:
+        error?.message ?? "No se pudo actualizar la presencia en la sala.",
+    };
+  }
+
+  return { ok: true, data: data as { ok: boolean } };
+}
+
+/**
+ * Checks whether the current browser ALREADY holds an anonymous session seated
+ * in a non-expired room, without creating a new anonymous session on landing.
+ */
+export async function fetchMyActiveRoom(): Promise<
+  ActionResult<ActiveRoomSummary | null>
+> {
+  const supabase = createBrowserSupabaseClient();
+  const { data: sessionData, error: sessionError } =
+    await supabase.auth.getSession();
+
+  if (sessionError) {
+    return {
+      ok: false,
+      message: `No se pudo leer tu sesión local: ${sessionError.message}`,
+    };
+  }
+
+  if (!sessionData.session) {
+    return { ok: true, data: null };
+  }
+
+  const { data, error } = await supabase.rpc("get_my_active_room");
+  if (error) {
+    return {
+      ok: false,
+      message: `No se pudo consultar tu sala activa: ${error.message}`,
+    };
+  }
+
+  return {
+    ok: true,
+    data: (data as ActiveRoomSummary | null) ?? null,
+  };
 }
 
 export interface RawRevealNotebook {

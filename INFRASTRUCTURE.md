@@ -39,6 +39,9 @@ This document maintains the active infrastructure topology, authentication mecha
 | `20261221032200_add_round_mode_and_usage_events_schema.sql` | 2026-12-21 | Added `rooms.round_mode`, `rooms.notebook_count`, append-only `public.usage_events` (`service_role` only), and `private.log_usage_event` |
 | `20261221032230_round_mode_rotation_and_telemetry_rpcs.sql` | 2026-12-21 | Added `update_room_round_mode`, decoupled `notebook_count` ring modulo from `total_rounds` for fast 5-round games, and instrumented core RPC telemetry |
 | `20261221032300_export_telemetry_and_stats_summary_rpcs.sql` | 2026-12-21 | Added `record_export_event` and `service_role`-only `get_usage_stats_summary` (`America/Chicago` SQL aggregations) |
+| `20261225155630_unique_room_prompts_and_suggestions.sql` | 2026-12-25 | Added `normalize_prompt_key`, anti-peek `room_used_prompts`, `claim_prompt_suggestion`, and Round 0 room-wide duplicate word prevention in `submit_turn` |
+| `20261226040445_player_heartbeats_rejoin_and_failover.sql` | 2026-12-26 | Added `private.player_heartbeats`, `recompute_playing_total_rounds`, `touch_player_presence`, `get_my_active_room`, `rejoin_active_match`, `claim_room_host`, and `kick_lobby_player` |
+| `20261226040515_seat_reclaim_and_round_adjust_rpcs.sql` | 2026-12-26 | Added cross-browser `Code + Nickname` seat recovery in `join_room` (>40s offline/inactive guard) and automatic `total_rounds` adjustment in `skip_inactive_player` and `leave_room` |
 
 ## Access Control Model
 
@@ -50,11 +53,12 @@ This document maintains the active infrastructure topology, authentication mecha
 
 - **Players per room**: 3–12 seated players (+ up to 10 non-playing TV/display spectator screens via `Modo TV`)
 - **Match duration modes**: Host chooses `Vuelta completa` (`N` rounds, default) or `Partida rápida` (`LEAST(N, 5)` rounds, always closing on a guess while passing across all `N` notebooks)
-- **Round 1 prompts**: Players can write their own noun/phrase or tap "Sugerir palabra" from the Host-selected theme pack (`all | mexico | pop | absurd`)
+- **Round 1 prompts**: Players can write their own noun/phrase or tap "Sugerir palabra" from the Host-selected theme pack (`all | mexico | pop | absurd`); `room_used_prompts` guarantees neither suggested nor submitted starting words repeat across players or consecutive matches in the same room (case-, accent-, and punctuation-insensitive)
 - **Canvas tools**: Freehand marker, scanline flood-fill paint bucket (`kind: "fill"`), straight line, rectangle, circle, eraser, 10 colors, 3 widths, Undo/Redo, and Clear modal
 - **Post-round show & voting**: Host guides all screens notebook-by-notebook (`reveal_stage = 'showing'`), opens best-notebook voting (`'voting'`, no self-votes, each card showing a scrollable stack of **all** prompts, drawings, and guesses in the libreta), reveals Winner Podium + session trophy counts (`'results'` / `finished`), and resets for the next match (`Siguiente partida`)
 - **Libreta, single-drawing & Instagram exports**: One-tap `1080px` vertical libreta PNG download (`Descargar libreta`), one-tap `1080×1240` individual drawing card PNG download (`Descargar dibujo`), plus `1080×1920` Story (9:16) and `1080×1350` Feed Carousel (4:5) handed to mobile OS share sheet via `navigator.share({ files })` (with PNG download fallback on desktop)
 - **Usage telemetry**: Anonymous event rows in `public.usage_events` (decoupled from 24h room deletion) aggregated in SQL (`America/Chicago`) and surfaced on `/stats`
+- **Disconnect & dropout resilience**: Home screen `/` offers a 1-tap `Volver a la sala` banner for open sessions; Supabase Realtime Presence surfaces live `Desconectado` badges while `private.player_heartbeats` enforces a 40s server timeout allowing cross-browser `Code + Nickname` seat recovery and disconnected-host failover (`Tomar control`); host can kick ghost players in Lobby or skip disconnected players anytime mid-match (automatically shrinking/restoring `total_rounds` to match active players)
 - **Round timer & audio**: Optional host-configured timer (`45/60/90/120 s`) with muteable synthesized Web Audio + haptic cues
 
 ## Environment Variables

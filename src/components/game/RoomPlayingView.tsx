@@ -24,8 +24,15 @@ import { DrawingViewer } from "@/components/game/DrawingViewer";
 import { RoundTimer } from "@/components/game/RoundTimer";
 import { RoundWaitingCard } from "@/components/game/RoundWaitingCard";
 import { buildDrawingPayload, isDrawingEmpty } from "@/utils/game/drawing";
-import { pickRandomPrompt } from "@/utils/game/prompts";
-import { fetchAssignedPreviousPage, submitTurn } from "@/utils/game/rooms";
+import {
+  buildShuffledPromptCandidates,
+  normalizePromptKey,
+} from "@/utils/game/prompts";
+import {
+  claimPromptSuggestion,
+  fetchAssignedPreviousPage,
+  submitTurn,
+} from "@/utils/game/rooms";
 import {
   getExpectedPageType,
   getRoomNotebookCount,
@@ -45,6 +52,8 @@ export interface RoomPlayingViewProps {
   players: readonly PlayerRecord[];
   currentPlayer: PlayerRecord;
   isHost: boolean;
+  onlineUserIds?: ReadonlySet<string>;
+  presenceReady?: boolean;
   onRefresh: () => Promise<void>;
 }
 
@@ -53,6 +62,8 @@ export function RoomPlayingView({
   players,
   currentPlayer,
   isHost,
+  onlineUserIds,
+  presenceReady,
   onRefresh,
 }: RoomPlayingViewProps): ReactNode {
   const pageType = getExpectedPageType(room.current_round);
@@ -74,16 +85,19 @@ export function RoomPlayingView({
   const [fieldError, setFieldError] = useState<string | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [suggesting, setSuggesting] = useState(false);
 
-  const seenPromptsRef = useRef<Set<string>>(new Set());
+  const seenPromptKeysRef = useRef<Set<string>>(new Set());
   const textInputRef = useRef(textInput);
   const strokesRef = useRef(strokes);
   const submittingRef = useRef(submitting);
+  const suggestingRef = useRef(suggesting);
 
   useEffect(() => {
     textInputRef.current = textInput;
     strokesRef.current = strokes;
     submittingRef.current = submitting;
+    suggestingRef.current = suggesting;
   });
 
   const loadPreviousPage = useCallback(async (): Promise<void> => {
@@ -148,16 +162,45 @@ export function RoomPlayingView({
     hasSubmitted,
   ]);
 
-  function handleSuggestPrompt(): void {
-    const suggestion = pickRandomPrompt(
-      seenPromptsRef.current,
-      Math.random,
+  const requestServerPromptSuggestion = useCallback(async (): Promise<
+    string | null
+  > => {
+    const excludeKeys = new Set(seenPromptKeysRef.current);
+    const currentKey = normalizePromptKey(textInputRef.current);
+    if (currentKey) {
+      excludeKeys.add(currentKey);
+    }
+
+    const candidates = buildShuffledPromptCandidates(
       room.prompt_category,
+      excludeKeys,
     );
-    seenPromptsRef.current.add(suggestion);
-    setTextInput(suggestion);
+    const result = await claimPromptSuggestion(room.id, candidates);
+    if (!result.ok) {
+      setSubmitError(result.message);
+      return null;
+    }
+
+    const claimedKey = normalizePromptKey(result.data.prompt);
+    if (claimedKey) {
+      seenPromptKeysRef.current.add(claimedKey);
+    }
+    return result.data.prompt;
+  }, [room.id, room.prompt_category]);
+
+  async function handleSuggestPrompt(): Promise<void> {
+    if (submittingRef.current || suggestingRef.current) return;
+    setSuggesting(true);
     setFieldError(null);
     setSubmitError(null);
+    try {
+      const suggestion = await requestServerPromptSuggestion();
+      if (suggestion !== null) {
+        setTextInput(suggestion);
+      }
+    } finally {
+      setSuggesting(false);
+    }
   }
 
   const executeTextSubmit = useCallback(
@@ -174,17 +217,17 @@ export function RoomPlayingView({
           );
           return;
         }
-        clean =
-          pageType === "prompt"
-            ? pickRandomPrompt(
-                seenPromptsRef.current,
-                Math.random,
-                room.prompt_category,
-              )
-            : "Tiempo agotado";
+        if (pageType === "prompt") {
+          setSubmitting(true);
+          const claimed = await requestServerPromptSuggestion();
+          clean = claimed ?? "Palabra sorpresa";
+        } else {
+          clean = "Tiempo agotado";
+        }
       }
 
       if (clean.length > MAX_TEXT_CONTENT_LENGTH) {
+        setSubmitting(false);
         setFieldError(`Máximo ${MAX_TEXT_CONTENT_LENGTH} caracteres.`);
         return;
       }
@@ -194,9 +237,37 @@ export function RoomPlayingView({
       setSubmitError(null);
 
       try {
-        const result = await submitTurn(room.id, { kind: "text", text: clean });
+        let result = await submitTurn(room.id, { kind: "text", text: clean });
+
+        // If round timer expired while the player's typed word collided with an
+        // already-submitted room word, claim a fresh server suggestion once so
+        // the room advances cleanly instead of stalling at 00:00.
+        if (
+          !result.ok &&
+          isAutoExpire &&
+          pageType === "prompt" &&
+          result.message.includes("ya se usó en esta sala")
+        ) {
+          const fallbackSuggestion = await requestServerPromptSuggestion();
+          if (fallbackSuggestion) {
+            setTextInput(fallbackSuggestion);
+            result = await submitTurn(room.id, {
+              kind: "text",
+              text: fallbackSuggestion,
+            });
+          }
+        }
+
         if (!result.ok) {
-          setSubmitError(result.message);
+          if (
+            pageType === "prompt" &&
+            (result.message.includes("ya se usó en esta sala") ||
+              result.message.includes("letras o números"))
+          ) {
+            setFieldError(result.message);
+          } else {
+            setSubmitError(result.message);
+          }
           return;
         }
         playSubmitChime();
@@ -208,7 +279,7 @@ export function RoomPlayingView({
         setSubmitting(false);
       }
     },
-    [pageType, room.id, room.prompt_category, onRefresh],
+    [pageType, room.id, requestServerPromptSuggestion, onRefresh],
   );
 
   const executeDrawingSubmit = useCallback(
@@ -275,6 +346,8 @@ export function RoomPlayingView({
         activePlayers={activePlayers}
         currentPlayer={currentPlayer}
         isHost={isHost}
+        onlineUserIds={onlineUserIds}
+        presenceReady={presenceReady}
         onRefresh={onRefresh}
       />
     );
@@ -375,7 +448,7 @@ export function RoomPlayingView({
               maxLength={MAX_TEXT_CONTENT_LENGTH}
               autoComplete="off"
               placeholder="Ej. Gato astronauta"
-              disabled={submitting}
+              disabled={submitting || suggesting}
               error={fieldError}
               onChange={(e) => {
                 setTextInput(e.target.value);
@@ -401,18 +474,18 @@ export function RoomPlayingView({
             <Button
               variant="secondary"
               size="lg"
-              disabled={submitting}
-              onClick={handleSuggestPrompt}
+              disabled={submitting || suggesting}
+              onClick={() => void handleSuggestPrompt()}
             >
               <Dices className="h-4 w-4 text-accent" aria-hidden="true" />
-              <span>Sugerir palabra</span>
+              <span>{suggesting ? "Buscando..." : "Sugerir palabra"}</span>
             </Button>
 
             <Button
               type="submit"
               variant="primary"
               size="lg"
-              disabled={submitting}
+              disabled={submitting || suggesting}
             >
               <Send className="h-4 w-4" aria-hidden="true" />
               <span>{submitting ? "Enviando..." : "Enviar palabra"}</span>

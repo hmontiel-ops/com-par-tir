@@ -155,6 +155,75 @@ export const PROMPTS_BY_CATEGORY: Readonly<
 };
 
 /**
+ * Normalizes a Spanish prompt for duplicate detection, matching PostgreSQL
+ * `public.normalize_prompt_key(text)` byte-for-byte (case-, accent-,
+ * punctuation-, and whitespace-insensitive).
+ */
+export function normalizePromptKey(input: string): string {
+  return input
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+}
+
+function shuffleCopy(
+  items: readonly string[],
+  randomFn: () => number,
+): string[] {
+  const arr = [...items];
+  for (let i = arr.length - 1; i > 0; i -= 1) {
+    const j = Math.min(i, Math.floor(randomFn() * (i + 1)));
+    const tmp = arr[i];
+    arr[i] = arr[j];
+    arr[j] = tmp;
+  }
+  return arr;
+}
+
+/**
+ * Builds an ordered candidate deck for `public.claim_prompt_suggestion`:
+ * shuffled prompts from the room's chosen category first, followed by shuffled
+ * overflow prompts from the rest of the catalog, placing any locally excluded
+ * keys (such as the prompt currently on screen) at the tail.
+ */
+export function buildShuffledPromptCandidates(
+  category: PromptCategory = "all",
+  excludeNormalizedKeys: ReadonlySet<string> = new Set(),
+  randomFn: () => number = Math.random,
+): string[] {
+  const primaryDeck = PROMPTS_BY_CATEGORY[category] ?? SPANISH_PROMPTS;
+  const primaryKeys = new Set(primaryDeck.map(normalizePromptKey));
+  const overflowDeck =
+    category === "all"
+      ? []
+      : SPANISH_PROMPTS.filter(
+          (item) => !primaryKeys.has(normalizePromptKey(item)),
+        );
+
+  const combined = [
+    ...shuffleCopy(primaryDeck, randomFn),
+    ...shuffleCopy(overflowDeck, randomFn),
+  ];
+
+  if (excludeNormalizedKeys.size === 0) {
+    return combined;
+  }
+
+  const fresh: string[] = [];
+  const deferred: string[] = [];
+  for (const item of combined) {
+    if (excludeNormalizedKeys.has(normalizePromptKey(item))) {
+      deferred.push(item);
+    } else {
+      fresh.push(item);
+    }
+  }
+  return [...fresh, ...deferred];
+}
+
+/**
  * Picks a random Spanish drawable prompt from the selected category, avoiding
  * any already seen in the current session until the deck has cycled through.
  */

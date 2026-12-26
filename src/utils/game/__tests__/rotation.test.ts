@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  computeAdjustedTotalRounds,
   getAssignedNotebookIndex,
   getEffectiveTotalRounds,
   getExpectedPageType,
@@ -66,6 +67,54 @@ describe("notebook rotation math (3 to 12 players)", () => {
   it("resolves notebook ring count with legacy fallback when notebook_count is 0", () => {
     expect(getRoomNotebookCount({ notebook_count: 9, total_rounds: 5 })).toBe(9);
     expect(getRoomNotebookCount({ notebook_count: 0, total_rounds: 7 })).toBe(7);
+  });
+
+  it("shrinks and restores total_rounds safely as players drop out or rejoin mid-match", () => {
+    // 6-player full match: 1 drops in round 1 -> shrinks 6 -> 5; rejoins in round 2 -> restores 6
+    expect(
+      computeAdjustedTotalRounds({
+        currentRound: 1,
+        activePlayerCount: 5,
+        notebookCount: 6,
+        roundMode: "full",
+      }),
+    ).toBe(5);
+    expect(
+      computeAdjustedTotalRounds({
+        currentRound: 2,
+        activePlayerCount: 6,
+        notebookCount: 6,
+        roundMode: "full",
+      }),
+    ).toBe(6);
+
+    // Never truncates rounds already in progress (round 4 of 5 when 2 players drop -> keeps 5)
+    expect(
+      computeAdjustedTotalRounds({
+        currentRound: 4,
+        activePlayerCount: 3,
+        notebookCount: 5,
+        roundMode: "full",
+      }),
+    ).toBe(5);
+
+    // Fast mode respects 5-round ceiling even when 8 players are active
+    expect(
+      computeAdjustedTotalRounds({
+        currentRound: 1,
+        activePlayerCount: 8,
+        notebookCount: 8,
+        roundMode: "fast",
+      }),
+    ).toBe(5);
+    expect(
+      computeAdjustedTotalRounds({
+        currentRound: 1,
+        activePlayerCount: 4,
+        notebookCount: 8,
+        roundMode: "fast",
+      }),
+    ).toBe(4);
   });
 
   it("alternates prompt -> drawing -> guess -> drawing cleanly", () => {

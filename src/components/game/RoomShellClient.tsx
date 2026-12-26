@@ -10,9 +10,11 @@ import {
 import { useRouter } from "next/navigation";
 import {
   AlertCircle,
+  Crown,
   LogOut,
   RefreshCw,
   Tv,
+  Users,
   Volume2,
   VolumeX,
 } from "lucide-react";
@@ -20,14 +22,17 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
 import { RoomLobbyView } from "@/components/game/RoomLobbyView";
+import { RoomPlayersModal } from "@/components/game/RoomPlayersModal";
 import { RoomPlayingView } from "@/components/game/RoomPlayingView";
 import { RoomRevealView } from "@/components/game/RoomRevealView";
 import { RoomSpectatorPlayingView } from "@/components/game/RoomSpectatorPlayingView";
 import {
+  claimRoomHost,
   fetchRoomSnapshotByCode,
   leaveRoom,
   leaveRoomSpectator,
   startGame,
+  touchPlayerPresence,
   updateRoomPromptCategory,
   updateRoomRoundMode,
   updateRoomSettings,
@@ -58,6 +63,12 @@ export function RoomShellClient({ code }: RoomShellClientProps): ReactNode {
   const [error, setError] = useState<string | null>(null);
   const [actionBusy, setActionBusy] = useState(false);
   const [leaveModalOpen, setLeaveModalOpen] = useState(false);
+  const [playersModalOpen, setPlayersModalOpen] = useState(false);
+  const [claimingHostBanner, setClaimingHostBanner] = useState(false);
+  const [onlineUserIds, setOnlineUserIds] = useState<ReadonlySet<string>>(
+    () => new Set(),
+  );
+  const [presenceReady, setPresenceReady] = useState(false);
   const [soundMuted, setSoundMutedState] = useState<boolean>(() =>
     isSoundMuted(),
   );
@@ -95,15 +106,22 @@ export function RoomShellClient({ code }: RoomShellClientProps): ReactNode {
   }, [code]);
 
   const roomId = snapshot?.room.id ?? null;
+  const currentUserId = snapshot?.currentUserId ?? null;
+  const isSpectatorSession = snapshot?.isSpectator ?? false;
 
   useEffect(() => {
-    if (!roomId) {
+    if (!roomId || !currentUserId) {
       return;
     }
 
+    let settleTimer: number | null = null;
     const supabase = createBrowserSupabaseClient();
     const channel = supabase
-      .channel(`room:${roomId}`)
+      .channel(`room:${roomId}`, {
+        config: {
+          presence: { key: currentUserId },
+        },
+      })
       .on(
         "postgres_changes",
         {
@@ -128,20 +146,59 @@ export function RoomShellClient({ code }: RoomShellClientProps): ReactNode {
           void loadSnapshot();
         },
       )
-      .subscribe();
+      .on("presence", { event: "sync" }, () => {
+        const state = channel.presenceState<{ user_id?: string }>();
+        const nextIds = new Set<string>();
+        for (const [key, presences] of Object.entries(state)) {
+          if (key) nextIds.add(key);
+          for (const item of presences) {
+            if (item.user_id) nextIds.add(item.user_id);
+          }
+        }
+        setOnlineUserIds(nextIds);
+      })
+      .subscribe((status) => {
+        if (status === "SUBSCRIBED") {
+          void channel.track({
+            user_id: currentUserId,
+            online_at: new Date().toISOString(),
+          });
+          settleTimer = window.setTimeout(() => {
+            setPresenceReady(true);
+          }, 3500);
+        }
+      });
+
+    if (!isSpectatorSession) {
+      void touchPlayerPresence(roomId);
+    }
+
+    const heartbeatInterval = window.setInterval(() => {
+      if (!isSpectatorSession && document.visibilityState === "visible") {
+        void touchPlayerPresence(roomId);
+      }
+    }, 25_000);
 
     const handleVisibility = (): void => {
       if (document.visibilityState === "visible") {
+        if (!isSpectatorSession) {
+          void touchPlayerPresence(roomId);
+        }
         void loadSnapshot();
       }
     };
     document.addEventListener("visibilitychange", handleVisibility);
 
     return () => {
+      if (settleTimer !== null) {
+        window.clearTimeout(settleTimer);
+      }
+      window.clearInterval(heartbeatInterval);
+      setPresenceReady(false);
       document.removeEventListener("visibilitychange", handleVisibility);
       void supabase.removeChannel(channel);
     };
-  }, [roomId, loadSnapshot]);
+  }, [roomId, currentUserId, isSpectatorSession, loadSnapshot]);
 
   // Trigger audio cues on phase & round transitions
   useEffect(() => {
@@ -261,6 +318,22 @@ export function RoomShellClient({ code }: RoomShellClientProps): ReactNode {
     }
   }
 
+  async function handleClaimHostBanner(): Promise<void> {
+    if (!snapshot || claimingHostBanner) return;
+    setClaimingHostBanner(true);
+    try {
+      const result = await claimRoomHost(snapshot.room.id);
+      if (!result.ok) {
+        toast.error(result.message);
+        return;
+      }
+      toast.success("Ahora eres el anfitrión de la sala.");
+      await loadSnapshot();
+    } finally {
+      setClaimingHostBanner(false);
+    }
+  }
+
   async function handleConfirmLeave(): Promise<void> {
     if (!snapshot || actionBusy) return;
     setActionBusy(true);
@@ -333,10 +406,20 @@ export function RoomShellClient({ code }: RoomShellClientProps): ReactNode {
     );
   }
 
-  const { room, players, currentUserId, currentPlayer, isSpectator } =
-    snapshot;
-  const isHost = !isSpectator && room.host_user_id === currentUserId;
+  const { room, players, currentPlayer, isSpectator } = snapshot;
+  const viewerUserId = snapshot.currentUserId;
+  const isHost = !isSpectator && room.host_user_id === viewerUserId;
   const activePlayers = players.filter((p) => p.is_active);
+  const hostPlayer = players.find((p) => p.user_id === room.host_user_id);
+  const hostDisconnected =
+    !isHost &&
+    ((hostPlayer !== undefined && !hostPlayer.is_active) ||
+      (presenceReady && !onlineUserIds.has(room.host_user_id)));
+  const offlineActiveCount = presenceReady
+    ? activePlayers.filter(
+        (p) => p.user_id !== viewerUserId && !onlineUserIds.has(p.user_id),
+      ).length
+    : 0;
   const wideLayout =
     isSpectator || room.status === "revealing" || room.status === "finished";
   const containerWidth = wideLayout ? "max-w-3xl" : "max-w-lg";
@@ -378,7 +461,24 @@ export function RoomShellClient({ code }: RoomShellClientProps): ReactNode {
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 sm:gap-2">
+            <button
+              type="button"
+              onClick={() => setPlayersModalOpen(true)}
+              aria-label="Ver jugadores y estado de conexión"
+              className="relative inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-slate-300 bg-surface px-3 text-xs font-semibold text-slate-700 transition-all duration-200 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-primary"
+            >
+              <Users className="h-4 w-4 text-primary" aria-hidden="true" />
+              <span className="hidden sm:inline">Jugadores</span>
+              <span className="font-mono">{activePlayers.length}</span>
+              {offlineActiveCount > 0 ? (
+                <span
+                  title={`${offlineActiveCount} ${offlineActiveCount === 1 ? "jugador desconectado" : "jugadores desconectados"}`}
+                  className="inline-block h-2.5 w-2.5 rounded-full bg-warning"
+                />
+              ) : null}
+            </button>
+
             <button
               type="button"
               onClick={handleToggleSound}
@@ -413,18 +513,42 @@ export function RoomShellClient({ code }: RoomShellClientProps): ReactNode {
 
       <main className="p-4 sm:p-6">
         <div className={`mx-auto ${containerWidth} space-y-6`}>
+          {hostDisconnected && !isSpectator && currentPlayer?.is_active ? (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-900 shadow-2xs">
+              <p className="min-w-0 flex-1 font-medium">
+                El anfitrión parece haber cerrado la aplicación. Si no regresa,
+                puedes tomar el control de la sala.
+              </p>
+              <Button
+                variant="accent"
+                disabled={claimingHostBanner}
+                onClick={() => void handleClaimHostBanner()}
+              >
+                <Crown className="h-4 w-4" aria-hidden="true" />
+                <span>
+                  {claimingHostBanner
+                    ? "Verificando..."
+                    : "Tomar control"}
+                </span>
+              </Button>
+            </div>
+          ) : null}
+
           {room.status === "lobby" ? (
             <RoomLobbyView
               room={room}
               activePlayers={activePlayers}
-              currentUserId={currentUserId}
+              currentUserId={viewerUserId}
               isHost={isHost}
               isSpectator={isSpectator}
+              onlineUserIds={onlineUserIds}
+              presenceReady={presenceReady}
               actionBusy={actionBusy}
               onTimerChange={handleTimerChange}
               onPromptCategoryChange={handlePromptCategoryChange}
               onRoundModeChange={handleRoundModeChange}
               onStartGame={handleStartGame}
+              onRefresh={loadSnapshot}
             />
           ) : room.status === "playing" ? (
             isSpectator || !currentPlayer ? (
@@ -436,6 +560,8 @@ export function RoomShellClient({ code }: RoomShellClientProps): ReactNode {
                 players={players}
                 currentPlayer={currentPlayer}
                 isHost={isHost}
+                onlineUserIds={onlineUserIds}
+                presenceReady={presenceReady}
                 onRefresh={loadSnapshot}
               />
             )
@@ -451,6 +577,20 @@ export function RoomShellClient({ code }: RoomShellClientProps): ReactNode {
           )}
         </div>
       </main>
+
+      <RoomPlayersModal
+        open={playersModalOpen}
+        room={room}
+        players={players}
+        currentUserId={viewerUserId}
+        isHost={isHost}
+        isSpectator={isSpectator}
+        onlineUserIds={onlineUserIds}
+        presenceReady={presenceReady}
+        hostDisconnected={hostDisconnected}
+        onRefresh={loadSnapshot}
+        onClose={() => setPlayersModalOpen(false)}
+      />
 
       <Modal
         open={leaveModalOpen}

@@ -12,12 +12,16 @@ import {
   Sparkles,
   Trophy,
   Tv,
+  UserMinus,
   Users,
+  WifiOff,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/Button";
+import { Modal } from "@/components/ui/Modal";
 import { QrInviteModal } from "@/components/game/QrInviteModal";
 import { buildRoomInviteUrl } from "@/utils/game/qr";
+import { kickLobbyPlayer } from "@/utils/game/rooms";
 import { getEffectiveTotalRounds } from "@/utils/game/rotation";
 import {
   FAST_MODE_MAX_ROUNDS,
@@ -39,11 +43,14 @@ export interface RoomLobbyViewProps {
   currentUserId: string;
   isHost: boolean;
   isSpectator?: boolean;
+  onlineUserIds?: ReadonlySet<string>;
+  presenceReady?: boolean;
   actionBusy: boolean;
   onTimerChange: (seconds: RoundTimerSeconds | null) => Promise<void>;
   onPromptCategoryChange: (category: PromptCategory) => Promise<void>;
   onRoundModeChange: (roundMode: RoundMode) => Promise<void>;
   onStartGame: () => Promise<void>;
+  onRefresh: () => Promise<void>;
 }
 
 export function RoomLobbyView({
@@ -52,16 +59,38 @@ export function RoomLobbyView({
   currentUserId,
   isHost,
   isSpectator = false,
+  onlineUserIds = new Set(),
+  presenceReady = false,
   actionBusy,
   onTimerChange,
   onPromptCategoryChange,
   onRoundModeChange,
   onStartGame,
+  onRefresh,
 }: RoomLobbyViewProps): ReactNode {
   const [copiedLink, setCopiedLink] = useState(false);
   const [copiedTvLink, setCopiedTvLink] = useState(false);
   const [qrModalOpen, setQrModalOpen] = useState(false);
+  const [kickTarget, setKickTarget] = useState<PlayerRecord | null>(null);
+  const [kicking, setKicking] = useState(false);
   const missingPlayers = Math.max(0, MIN_PLAYERS - activePlayers.length);
+
+  async function handleConfirmKick(): Promise<void> {
+    if (!kickTarget || kicking) return;
+    setKicking(true);
+    try {
+      const result = await kickLobbyPlayer(room.id, kickTarget.id);
+      if (!result.ok) {
+        toast.error(result.message);
+        return;
+      }
+      toast.success(`${kickTarget.display_name} salió de la sala.`);
+      setKickTarget(null);
+      await onRefresh();
+    } finally {
+      setKicking(false);
+    }
+  }
 
   const selectedCategoryMeta =
     PROMPT_CATEGORY_OPTIONS.find((opt) => opt.value === room.prompt_category) ??
@@ -197,6 +226,9 @@ export function RoomLobbyView({
           {activePlayers.map((player) => {
             const playerIsHost = player.user_id === room.host_user_id;
             const playerIsMe = player.user_id === currentUserId;
+            const playerOnline =
+              playerIsMe || !presenceReady || onlineUserIds.has(player.user_id);
+
             return (
               <li
                 key={player.id}
@@ -225,21 +257,76 @@ export function RoomLobbyView({
                   ) : null}
                 </div>
 
-                {playerIsHost ? (
-                  <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-orange-50 px-2.5 py-1 text-xs font-semibold text-orange-700">
-                    <Crown className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>Anfitrión</span>
-                  </span>
-                ) : (
-                  <span className="shrink-0 text-xs font-medium text-success">
-                    Listo
-                  </span>
-                )}
+                <div className="flex shrink-0 items-center gap-2">
+                  {!playerOnline ? (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-700">
+                      <WifiOff className="h-3 w-3" aria-hidden="true" />
+                      <span>Desconectado</span>
+                    </span>
+                  ) : playerIsHost ? (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-orange-50 px-2.5 py-1 text-xs font-semibold text-orange-700">
+                      <Crown className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Anfitrión</span>
+                    </span>
+                  ) : (
+                    <span className="text-xs font-medium text-success">
+                      Listo
+                    </span>
+                  )}
+
+                  {isHost && !playerIsHost ? (
+                    <button
+                      type="button"
+                      disabled={actionBusy}
+                      aria-label={`Quitar a ${player.display_name} de la sala`}
+                      onClick={() => setKickTarget(player)}
+                      className="inline-flex min-h-11 items-center gap-1 rounded-xl border border-slate-200 bg-surface px-2.5 text-xs font-semibold text-slate-700 transition-all duration-200 hover:border-danger hover:text-danger focus-visible:outline-2 focus-visible:outline-danger disabled:opacity-50"
+                    >
+                      <UserMinus className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Quitar</span>
+                    </button>
+                  ) : null}
+                </div>
               </li>
             );
           })}
         </ul>
       </section>
+
+      <Modal
+        open={kickTarget !== null}
+        title={
+          kickTarget
+            ? `¿Quitar a ${kickTarget.display_name}?`
+            : "¿Quitar jugador?"
+        }
+        description="Saldrá de la sala de espera. Podrá volver a unirse con el código si aún no inicia la partida."
+        busy={kicking}
+        onClose={() => setKickTarget(null)}
+        footer={
+          <>
+            <Button
+              variant="secondary"
+              disabled={kicking}
+              onClick={() => setKickTarget(null)}
+            >
+              Cancelar
+            </Button>
+            <Button
+              variant="destructive"
+              disabled={kicking}
+              onClick={() => void handleConfirmKick()}
+            >
+              {kicking ? "Quitando..." : "Sí, quitar"}
+            </Button>
+          </>
+        }
+      >
+        <p className="text-sm text-slate-600">
+          Usa esto si alguien entró por error o cerró la aplicación antes de
+          empezar.
+        </p>
+      </Modal>
 
       <section
         aria-labelledby="paquete-palabras"

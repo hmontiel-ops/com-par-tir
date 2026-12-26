@@ -123,6 +123,23 @@ export interface RoomMembershipResult {
   code: string;
   player_id: string;
   rejoined?: boolean;
+  reactivated?: boolean;
+  reclaimed?: boolean;
+}
+
+export interface ActiveRoomSummary {
+  room_id: string;
+  code: string;
+  status: RoomStatus;
+  display_name: string;
+  is_active: boolean;
+}
+
+export interface RejoinMatchResult {
+  room_id: string;
+  player_id: string;
+  is_active: boolean;
+  total_rounds: number;
 }
 
 export interface SpectatorJoinResult {
@@ -160,10 +177,16 @@ export interface SubmitTurnResult {
   advanced: boolean;
 }
 
+export interface ClaimPromptSuggestionResult {
+  prompt: string;
+  reused_unsubmitted: boolean;
+}
+
 export interface SkipPlayerResult {
   skipped_player_id: string;
   room_status: RoomStatus;
   current_round: number;
+  total_rounds?: number;
   advanced: boolean;
 }
 

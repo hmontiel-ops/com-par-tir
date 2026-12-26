@@ -1,11 +1,17 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import { CheckCircle2, Clock, UserMinus } from "lucide-react";
+import {
+  CheckCircle2,
+  Clock,
+  RotateCcw,
+  UserMinus,
+  WifiOff,
+} from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
-import { skipInactivePlayer } from "@/utils/game/rooms";
+import { rejoinActiveMatch, skipInactivePlayer } from "@/utils/game/rooms";
 import type { PlayerRecord, RoomRecord } from "@/utils/game/types";
 
 export interface RoundWaitingCardProps {
@@ -13,6 +19,8 @@ export interface RoundWaitingCardProps {
   activePlayers: readonly PlayerRecord[];
   currentPlayer: PlayerRecord;
   isHost: boolean;
+  onlineUserIds?: ReadonlySet<string>;
+  presenceReady?: boolean;
   onRefresh: () => Promise<void>;
 }
 
@@ -21,10 +29,13 @@ export function RoundWaitingCard({
   activePlayers,
   currentPlayer,
   isHost,
+  onlineUserIds = new Set(),
+  presenceReady = false,
   onRefresh,
 }: RoundWaitingCardProps): ReactNode {
   const [skipTarget, setSkipTarget] = useState<PlayerRecord | null>(null);
   const [skipping, setSkipping] = useState(false);
+  const [rejoining, setRejoining] = useState(false);
 
   const submittedCount = activePlayers.filter(
     (p) => p.last_submitted_round >= room.current_round,
@@ -39,11 +50,29 @@ export function RoundWaitingCard({
         toast.error(result.message);
         return;
       }
-      toast.success(`Se omitió el turno de ${skipTarget.display_name}.`);
+      toast.success(
+        `Se omitió el turno de ${skipTarget.display_name} y se ajustaron las rondas.`,
+      );
       setSkipTarget(null);
       await onRefresh();
     } finally {
       setSkipping(false);
+    }
+  }
+
+  async function handleRejoin(): Promise<void> {
+    if (rejoining) return;
+    setRejoining(true);
+    try {
+      const result = await rejoinActiveMatch(room.id);
+      if (!result.ok) {
+        toast.error(result.message);
+        return;
+      }
+      toast.success("¡Te reincorporaste a la partida!");
+      await onRefresh();
+    } finally {
+      setRejoining(false);
     }
   }
 
@@ -65,7 +94,7 @@ export function RoundWaitingCard({
             >
               {currentPlayer.is_active
                 ? "¡Listo! Esperando al grupo"
-                : "Turno omitido"}
+                : "Tu lugar está en pausa"}
             </h1>
           </div>
           <span className="rounded-full bg-indigo-50 px-2.5 py-1 text-xs font-semibold text-primary">
@@ -78,11 +107,39 @@ export function RoundWaitingCard({
           terminen todos pasarán automáticamente a la siguiente página.
         </p>
 
+        {!currentPlayer.is_active ? (
+          <div className="mt-4 rounded-xl border border-indigo-200 bg-indigo-50/70 p-4">
+            <p className="text-xs text-slate-700">
+              Tu turno se omitió mientras estabas fuera. Toca el botón para
+              volver a participar desde el siguiente turno disponible.
+            </p>
+            <div className="mt-3">
+              <Button
+                variant="primary"
+                disabled={rejoining}
+                onClick={() => void handleRejoin()}
+                className="w-full sm:w-auto"
+              >
+                <RotateCcw className="h-4 w-4" aria-hidden="true" />
+                <span>
+                  {rejoining
+                    ? "Reincorporando..."
+                    : "Reincorporarme a la partida"}
+                </span>
+              </Button>
+            </div>
+          </div>
+        ) : null}
+
         <ul className="mt-4 divide-y divide-slate-100">
           {activePlayers.map((player) => {
             const done = player.last_submitted_round >= room.current_round;
+            const playerIsMe = player.id === currentPlayer.id;
+            const isOnline =
+              playerIsMe || !presenceReady || onlineUserIds.has(player.user_id);
             const canSkip =
               isHost && !done && player.user_id !== room.host_user_id;
+
             return (
               <li
                 key={player.id}
@@ -94,6 +151,11 @@ export function RoundWaitingCard({
                       className="h-4 w-4 shrink-0 text-success"
                       aria-hidden="true"
                     />
+                  ) : !isOnline ? (
+                    <WifiOff
+                      className="h-4 w-4 shrink-0 text-warning"
+                      aria-hidden="true"
+                    />
                   ) : (
                     <Clock
                       className="h-4 w-4 shrink-0 text-warning"
@@ -103,6 +165,11 @@ export function RoundWaitingCard({
                   <span className="truncate text-sm font-semibold text-slate-900">
                     {player.display_name}
                   </span>
+                  {!isOnline ? (
+                    <span className="shrink-0 rounded-full bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-700">
+                      Desconectado
+                    </span>
+                  ) : null}
                 </div>
 
                 {done ? (
@@ -120,7 +187,7 @@ export function RoundWaitingCard({
                   </button>
                 ) : (
                   <span className="shrink-0 text-xs font-medium text-slate-500">
-                    Pensando...
+                    {!isOnline ? "Sin conexión" : "Pensando..."}
                   </span>
                 )}
               </li>
@@ -136,7 +203,7 @@ export function RoundWaitingCard({
             ? `¿Omitir a ${skipTarget.display_name}?`
             : "¿Omitir jugador?"
         }
-        description="Usa esto solo si su teléfono se desconectó o se quedó bloqueado."
+        description="Usa esto si cerró la aplicación o su teléfono se desconectó."
         busy={skipping}
         onClose={() => setSkipTarget(null)}
         footer={
@@ -153,17 +220,17 @@ export function RoundWaitingCard({
               disabled={skipping}
               onClick={() => void handleConfirmSkip()}
             >
-              {skipping ? "Omitiendo..." : "Sí, omitir"}
+              {skipping ? "Omitiendo..." : "Sí, omitir y ajustar"}
             </Button>
           </>
         }
       >
         <p className="text-sm text-slate-600">
-          Se marcará como inactivo para el resto de la partida y se rellenará su
-          turno actual para que el grupo pueda continuar sin atascarse.
+          Se rellenará su turno actual, se ajustarán las rondas restantes a los
+          jugadores activos y podrá reincorporarse en cualquier momento con el
+          código y su mismo apodo.
         </p>
       </Modal>
     </>
   );
 }
-

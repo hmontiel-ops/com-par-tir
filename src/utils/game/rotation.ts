@@ -77,6 +77,26 @@ export function getRoomNotebookCount(
 }
 
 /**
+ * Mirrors Postgres `private.recompute_playing_total_rounds`: adjusts
+ * `total_rounds` when players drop out or rejoin mid-match without ever
+ * truncating rounds already played (`currentRound + 1`) or exceeding `notebookCount`.
+ */
+export function computeAdjustedTotalRounds(params: {
+  currentRound: number;
+  activePlayerCount: number;
+  notebookCount: number;
+  roundMode: RoundMode;
+}): number {
+  const nbCount = Math.max(params.notebookCount, 1);
+  const active = Math.max(params.activePlayerCount, 1);
+  const cap =
+    params.roundMode === "fast"
+      ? Math.min(nbCount, Math.min(active, FAST_MODE_MAX_ROUNDS))
+      : Math.min(nbCount, active);
+  return Math.max(params.currentRound + 1, cap);
+}
+
+/**
  * Expected page type for a given 0-based round, matching Postgres
  * `public.expected_page_type(round_number)`.
  */

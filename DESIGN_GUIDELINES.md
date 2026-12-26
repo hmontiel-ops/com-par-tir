@@ -72,6 +72,7 @@ Icons are never placed inside a heading element — they sit beside it in a flex
 | Drawing Canvas | `src/components/game/DrawingCanvas.tsx` | `touch-action: none` on `<canvas>` only; brush, flood-fill bucket, shapes, eraser, Undo/Redo + portal Clear modal |
 | Drawing Viewer | `src/components/game/DrawingViewer.tsx` | shared vector-stroke/fill renderer (static in Guess/Voting; `prefers-reduced-motion`-aware stroke animation + replay in Reveal) |
 | QR Invite Modal | `src/components/game/QrInviteModal.tsx` | declarative SVG QR via `src/utils/game/qr.ts` inside shared portal `Modal` |
+| Room Players & Connection Modal | `src/components/game/RoomPlayersModal.tsx` | shared portal `Modal` listing Realtime Presence status, Lobby kick, mid-round skip/round-adjust, self-rejoin, and disconnected-host failover |
 | Instagram Share Modal | `src/components/game/InstagramShareModal.tsx` | shared portal `Modal` handing `1080×1920` Story, `1080×1350` 4:5 Carousel, or `1080px` vertical strip PNGs to OS Web Share / download |
 | Stats Dashboard & Login Gate | `src/components/stats/StatsLoginCard.tsx`, `src/components/stats/StatsDashboardClient.tsx` | passphrase login card (`FormField` + `Button`) and declarative SVG daily/hourly/weekday usage charts + sortable/filterable/paginated table |
 
