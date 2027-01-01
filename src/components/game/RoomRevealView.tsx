@@ -10,13 +10,18 @@ import {
 } from "react";
 import {
   AlertCircle,
+  Award,
   BookOpen,
+  Check,
   ChevronLeft,
   ChevronRight,
   Download,
+  Laugh,
+  Palette,
   RefreshCw,
   RotateCcw,
   Share2,
+  Shuffle,
   Trophy,
   Vote,
 } from "lucide-react";
@@ -34,19 +39,23 @@ import {
   advanceReveal,
   fetchNotebookVotes,
   fetchRevealNotebooks,
+  fetchRoomHonorRollNotebookIds,
   recordExportEvent,
   resetRoomToLobby,
+  saveNotebookToHonorRoll,
   setRevealNotebook,
   startVoting,
   type RawRevealNotebook,
 } from "@/utils/game/rooms";
 import { playRevealFlipSound } from "@/utils/game/sound";
-import type {
-  NotebookPageRecord,
-  NotebookVoteRecord,
-  PlayerRecord,
-  RevealNotebookEntry,
-  RoomRecord,
+import {
+  VOTE_CATEGORIES,
+  type NotebookPageRecord,
+  type NotebookVoteRecord,
+  type PlayerRecord,
+  type RevealNotebookEntry,
+  type RoomRecord,
+  type VoteCategory,
 } from "@/utils/game/types";
 
 export interface RoomRevealViewProps {
@@ -56,6 +65,20 @@ export interface RoomRevealViewProps {
   isHost: boolean;
   isSpectator: boolean;
   onRefresh: () => Promise<void>;
+}
+
+const CATEGORY_ICONS: Readonly<Record<VoteCategory, typeof Laugh>> = {
+  funny: Laugh,
+  art: Palette,
+  broken: Shuffle,
+};
+
+interface CategoryPodiumSummary {
+  category: VoteCategory;
+  label: string;
+  shortLabel: string;
+  topVotes: number;
+  winners: RevealNotebookEntry[];
 }
 
 export function RoomRevealView({
@@ -71,6 +94,12 @@ export function RoomRevealView({
   );
   const [votes, setVotes] = useState<NotebookVoteRecord[]>([]);
   const [votesError, setVotesError] = useState<string | null>(null);
+  const [honorRollIds, setHonorRollIds] = useState<ReadonlySet<string>>(
+    () => new Set(),
+  );
+  const [savingHonorRollId, setSavingHonorRollId] = useState<string | null>(
+    null,
+  );
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [navBusy, setNavBusy] = useState(false);
@@ -138,6 +167,22 @@ export function RoomRevealView({
     };
   }, [room.id]);
 
+  useEffect(() => {
+    if (!isHost) return;
+    let active = true;
+    void fetchRoomHonorRollNotebookIds(room.id).then((res) => {
+      if (!active) return;
+      if (!res.ok) {
+        toast.error(res.message);
+        return;
+      }
+      setHonorRollIds(new Set(res.data));
+    });
+    return () => {
+      active = false;
+    };
+  }, [isHost, room.id]);
+
   const isFinished = room.status === "finished";
 
   const loadResultsVotes = useCallback(async (): Promise<void> => {
@@ -199,24 +244,47 @@ export function RoomRevealView({
     return map;
   }, [votes]);
 
-  const topVoteCount = useMemo(() => {
-    let max = 0;
-    for (const count of voteCountByNotebookId.values()) {
-      if (count > max) max = count;
-    }
-    return max;
-  }, [voteCountByNotebookId]);
+  const categoryPodiums: CategoryPodiumSummary[] = useMemo(() => {
+    return VOTE_CATEGORIES.map((cat) => {
+      const counts = new Map<string, number>();
+      for (const v of votes) {
+        if (v.vote_category === cat.value) {
+          counts.set(v.notebook_id, (counts.get(v.notebook_id) ?? 0) + 1);
+        }
+      }
+      let topVotes = 0;
+      for (const c of counts.values()) {
+        if (c > topVotes) topVotes = c;
+      }
+      const winners =
+        entries && topVotes > 0
+          ? entries.filter((e) => (counts.get(e.notebook.id) ?? 0) === topVotes)
+          : [];
+      return {
+        category: cat.value,
+        label: cat.label,
+        shortLabel: cat.shortLabel,
+        topVotes,
+        winners,
+      };
+    });
+  }, [votes, entries]);
 
-  const winningEntries = useMemo(() => {
-    if (!entries || topVoteCount <= 0) return [];
-    return entries.filter(
-      (e) => (voteCountByNotebookId.get(e.notebook.id) ?? 0) === topVoteCount,
-    );
-  }, [entries, topVoteCount, voteCountByNotebookId]);
+  const awardsByNotebookId = useMemo(() => {
+    const map = new Map<string, VoteCategory[]>();
+    for (const podium of categoryPodiums) {
+      for (const winner of podium.winners) {
+        const list = map.get(winner.notebook.id) ?? [];
+        list.push(podium.category);
+        map.set(winner.notebook.id, list);
+      }
+    }
+    return map;
+  }, [categoryPodiums]);
 
   const winningNotebookIds = useMemo(
-    () => new Set(winningEntries.map((e) => e.notebook.id)),
-    [winningEntries],
+    () => new Set(awardsByNotebookId.keys()),
+    [awardsByNotebookId],
   );
 
   async function handleStep(direction: "next" | "prev"): Promise<void> {
@@ -261,6 +329,30 @@ export function RoomRevealView({
       await onRefresh();
     } finally {
       setStartingVote(false);
+    }
+  }
+
+  async function handleSaveToHonorRoll(
+    entry: RevealNotebookEntry,
+  ): Promise<void> {
+    if (!isHost || savingHonorRollId) return;
+    setSavingHonorRollId(entry.notebook.id);
+    try {
+      const result = await saveNotebookToHonorRoll(room.id, entry.notebook.id);
+      if (!result.ok) {
+        toast.error(result.message);
+        return;
+      }
+      setHonorRollIds((prev) => {
+        const next = new Set(prev);
+        next.add(result.data.notebook_id);
+        return next;
+      });
+      toast.success(
+        `Libreta de ${entry.ownerName} guardada en el cuadro de honor.`,
+      );
+    } finally {
+      setSavingHonorRollId(null);
     }
   }
 
@@ -394,19 +486,23 @@ export function RoomRevealView({
     );
   }
 
-  const defaultWinnerIdx =
-    winningEntries.length > 0
-      ? Math.max(
-          0,
-          entries.findIndex(
-            (e) => e.notebook.id === winningEntries[0].notebook.id,
-          ),
-        )
-      : 0;
+  const firstAwardedNotebookId =
+    categoryPodiums.find((p) => p.winners.length > 0)?.winners[0]?.notebook
+      .id ?? null;
+  const defaultWinnerIdx = firstAwardedNotebookId
+    ? Math.max(
+        0,
+        entries.findIndex((e) => e.notebook.id === firstAwardedNotebookId),
+      )
+    : 0;
   const activeNotebookIdx = isFinished
     ? Math.min(selectedFinishedIdx ?? defaultWinnerIdx, entries.length - 1)
     : Math.min(room.reveal_notebook_index, entries.length - 1);
   const activeEntry = entries[activeNotebookIdx];
+  const activeEntryAwards =
+    awardsByNotebookId.get(activeEntry.notebook.id) ?? [];
+  const isSavedInHonorRoll = honorRollIds.has(activeEntry.notebook.id);
+
   const visiblePages = isFinished
     ? activeEntry.pages
     : activeEntry.pages.slice(0, room.reveal_page_index + 1);
@@ -443,21 +539,19 @@ export function RoomRevealView({
             <div className="min-w-0 flex-1">
               <div className="inline-flex items-center gap-1.5 rounded-full bg-orange-50 px-3 py-1 text-xs font-semibold uppercase tracking-widest text-orange-700">
                 <Trophy className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Resultado de la votación</span>
+                <span>Podio de categorías</span>
               </div>
               <h1
                 id="podio-ganador"
                 className="mt-2 text-2xl font-bold tracking-tight text-slate-900"
               >
-                {winningEntries.length === 1
-                  ? `¡Ganó la libreta de ${winningEntries[0].ownerName}!`
-                  : winningEntries.length > 1
-                    ? `¡Empate ganador: ${winningEntries.map((w) => w.ownerName).join(" y ")}!`
-                    : "Galería final de libretas"}
+                {votes.length > 0
+                  ? "¡Premios de esta partida!"
+                  : "Galería final de libretas"}
               </h1>
               <p className="mt-1 text-sm text-slate-600">
-                {winningEntries.length > 0
-                  ? `Elegida por el grupo con ${topVoteCount} ${topVoteCount === 1 ? "voto" : "votos"}. Explora cualquier libreta, descárgala o publícala en Instagram.`
+                {votes.length > 0
+                  ? "Toca cualquier categoría o pestaña para explorar la libreta completa, descargarla o compartirla."
                   : "Se cerró la votación sin votos registrados. Explora y descarga todas las libretas abajo."}
               </p>
             </div>
@@ -474,6 +568,53 @@ export function RoomRevealView({
               </Button>
             ) : null}
           </div>
+
+          {votes.length > 0 ? (
+            <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-3">
+              {categoryPodiums.map((podium) => {
+                const CatIcon = CATEGORY_ICONS[podium.category];
+                const primaryWinner = podium.winners[0];
+                const winnerIdx = primaryWinner
+                  ? entries.findIndex(
+                      (e) => e.notebook.id === primaryWinner.notebook.id,
+                    )
+                  : -1;
+
+                return (
+                  <button
+                    key={podium.category}
+                    type="button"
+                    disabled={winnerIdx < 0}
+                    onClick={() => {
+                      if (winnerIdx >= 0) {
+                        setSelectedFinishedIdx(winnerIdx);
+                      }
+                    }}
+                    className="flex min-h-24 flex-col justify-between rounded-xl border border-orange-100 bg-orange-50/50 p-3.5 text-left transition-all duration-200 hover:border-orange-300 hover:bg-orange-50 focus-visible:outline-2 focus-visible:outline-primary disabled:cursor-default disabled:opacity-60"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-orange-800">
+                        <CatIcon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                        <span>{podium.shortLabel}</span>
+                      </span>
+                      {podium.topVotes > 0 ? (
+                        <span className="rounded-full bg-surface px-2 py-0.5 text-xs font-semibold text-slate-700">
+                          {podium.topVotes}{" "}
+                          {podium.topVotes === 1 ? "voto" : "votos"}
+                        </span>
+                      ) : null}
+                    </div>
+
+                    <p className="mt-2 text-sm font-bold text-slate-900">
+                      {podium.winners.length === 0
+                        ? "Sin votos"
+                        : podium.winners.map((w) => w.ownerName).join(" y ")}
+                    </p>
+                  </button>
+                );
+              })}
+            </div>
+          ) : null}
 
           {votesError ? (
             <div
@@ -626,14 +767,68 @@ export function RoomRevealView({
           className="rounded-xl border border-orange-200 bg-orange-50/70 p-5 shadow-xs"
         >
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2
-              id="comparacion-final"
-              className="text-lg font-semibold text-slate-900"
-            >
-              Así empezó vs. Así terminó
-            </h2>
+            <div className="space-y-1">
+              <h2
+                id="comparacion-final"
+                className="text-lg font-semibold text-slate-900"
+              >
+                Así empezó vs. Así terminó
+              </h2>
+              {activeEntryAwards.length > 0 ? (
+                <div className="flex flex-wrap gap-1.5">
+                  {activeEntryAwards.map((cat) => {
+                    const meta = VOTE_CATEGORIES.find((c) => c.value === cat);
+                    const CatIcon = CATEGORY_ICONS[cat];
+                    return (
+                      <span
+                        key={cat}
+                        className="inline-flex items-center gap-1 rounded-full bg-orange-100 px-2.5 py-0.5 text-xs font-semibold text-orange-800"
+                      >
+                        <CatIcon className="h-3 w-3" aria-hidden="true" />
+                        <span>{meta?.label ?? cat}</span>
+                      </span>
+                    );
+                  })}
+                </div>
+              ) : null}
+            </div>
+
             {!isSpectator ? (
               <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap">
+                {isHost ? (
+                  <Button
+                    variant="secondary"
+                    disabled={
+                      isSavedInHonorRoll ||
+                      savingHonorRollId === activeEntry.notebook.id
+                    }
+                    onClick={() => void handleSaveToHonorRoll(activeEntry)}
+                    className="w-full sm:w-auto"
+                  >
+                    {isSavedInHonorRoll ? (
+                      <>
+                        <Check
+                          className="h-4 w-4 text-green-600"
+                          aria-hidden="true"
+                        />
+                        <span>En cuadro de honor</span>
+                      </>
+                    ) : (
+                      <>
+                        <Award
+                          className="h-4 w-4 text-primary"
+                          aria-hidden="true"
+                        />
+                        <span>
+                          {savingHonorRollId === activeEntry.notebook.id
+                            ? "Guardando..."
+                            : "Cuadro de honor"}
+                        </span>
+                      </>
+                    )}
+                  </Button>
+                ) : null}
+
                 <Button
                   variant="primary"
                   disabled={downloadingNotebookId === activeEntry.notebook.id}
@@ -770,9 +965,9 @@ export function RoomRevealView({
         }
       >
         <p className="text-sm text-slate-600">
-          Las libretas actuales se limpiarán para empezar una nueva ronda. Si
-          quieren conservar alguna en Instagram o en su galería, compártanla
-          antes de continuar.
+          Las libretas actuales se limpiarán para empezar una nueva ronda. Las
+          palabras ya usadas en esta sala no se repetirán, y cualquier libreta
+          guardada en el cuadro de honor permanecerá archivada.
         </p>
       </Modal>
     </div>

@@ -7,6 +7,7 @@ import { StatsDashboardClient } from "@/components/stats/StatsDashboardClient";
 import { StatsLoginCard } from "@/components/stats/StatsLoginCard";
 import {
   STATS_SESSION_COOKIE,
+  fetchHonorRollEntries,
   fetchUsageStatsSummary,
   getConfiguredStatsAdminKey,
   verifyStatsSessionToken,
@@ -71,7 +72,10 @@ async function StatsPageContent({
   const parsedDays = Number(resolvedParams.days ?? "30");
   const selectedDays = ALLOWED_WINDOWS.has(parsedDays) ? parsedDays : 30;
 
-  const summaryResult = await fetchUsageStatsSummary(selectedDays);
+  const [summaryResult, honorRollResult] = await Promise.all([
+    fetchUsageStatsSummary(selectedDays),
+    fetchHonorRollEntries(),
+  ]);
 
   if (!summaryResult.ok) {
     return (
@@ -114,6 +118,8 @@ async function StatsPageContent({
     <StatsDashboardClient
       summary={summaryResult.data}
       selectedDays={selectedDays}
+      honorRollEntries={honorRollResult.ok ? honorRollResult.data : []}
+      honorRollError={honorRollResult.ok ? null : honorRollResult.message}
     />
   );
 }

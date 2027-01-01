@@ -1,10 +1,18 @@
 "use client";
 
-import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import {
+  useEffect,
+  useState,
+  useSyncExternalStore,
+  type FormEvent,
+  type ReactNode,
+} from "react";
 import { useRouter } from "next/navigation";
 import {
   AlertCircle,
   ArrowRight,
+  Check,
+  Hand,
   PlusCircle,
   RotateCcw,
   Tv,
@@ -13,6 +21,12 @@ import {
 import { toast } from "sonner";
 import { Button } from "@/components/ui/Button";
 import { FormField } from "@/components/ui/FormField";
+import {
+  getServerSimpleDrawingMode,
+  isSimpleDrawingMode,
+  setSimpleDrawingMode,
+  subscribeSimpleDrawingMode,
+} from "@/utils/game/preferences";
 import {
   createRoom,
   fetchMyActiveRoom,
@@ -61,6 +75,11 @@ export function HomeEntryForms({
     null,
   );
   const [activeRoom, setActiveRoom] = useState<ActiveRoomSummary | null>(null);
+  const simpleMode = useSyncExternalStore(
+    subscribeSimpleDrawingMode,
+    isSimpleDrawingMode,
+    getServerSimpleDrawingMode,
+  );
   const [rejoiningBanner, setRejoiningBanner] = useState(false);
   const [nameError, setNameError] = useState<string | null>(null);
   const [codeError, setCodeError] = useState<string | null>(null);
@@ -353,6 +372,62 @@ export function HomeEntryForms({
               </div>
             </fieldset>
           )}
+
+          {mode !== "tv" ? (
+            <div className="mb-4">
+              <button
+                type="button"
+                disabled={submitting}
+                aria-pressed={simpleMode}
+                onClick={() => {
+                  setSimpleDrawingMode(!simpleMode);
+                }}
+                className={`flex min-h-11 w-full items-center justify-between gap-3 rounded-xl border p-3.5 text-left transition-all duration-200 focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-50 ${
+                  simpleMode
+                    ? "border-primary bg-indigo-50/80 ring-2 ring-primary/20"
+                    : "border-slate-200 bg-slate-50/60 hover:bg-slate-50"
+                }`}
+              >
+                <div className="flex min-w-0 items-start gap-3">
+                  <div
+                    className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${
+                      simpleMode
+                        ? "bg-primary text-white"
+                        : "bg-surface text-slate-600 border border-slate-200"
+                    }`}
+                  >
+                    <Hand className="h-4 w-4" aria-hidden="true" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold text-slate-900">
+                      Modo sencillo para dibujar
+                    </p>
+                    <p className="mt-0.5 text-xs leading-relaxed text-slate-600">
+                      Botones grandes con texto, 5 colores básicos y sin zoom
+                      táctil.
+                    </p>
+                  </div>
+                </div>
+
+                <span
+                  className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold ${
+                    simpleMode
+                      ? "bg-primary text-white"
+                      : "border border-slate-300 bg-surface text-slate-700"
+                  }`}
+                >
+                  {simpleMode ? (
+                    <>
+                      <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Activo</span>
+                    </>
+                  ) : (
+                    <span>Activar</span>
+                  )}
+                </span>
+              </button>
+            </div>
+          ) : null}
 
           {submitError ? (
             <div

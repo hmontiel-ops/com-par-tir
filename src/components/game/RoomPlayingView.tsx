@@ -26,6 +26,7 @@ import { RoundWaitingCard } from "@/components/game/RoundWaitingCard";
 import { buildDrawingPayload, isDrawingEmpty } from "@/utils/game/drawing";
 import {
   buildShuffledPromptCandidates,
+  containsDisallowedEmoji,
   normalizePromptKey,
 } from "@/utils/game/prompts";
 import {
@@ -52,6 +53,7 @@ export interface RoomPlayingViewProps {
   players: readonly PlayerRecord[];
   currentPlayer: PlayerRecord;
   isHost: boolean;
+  simpleMode?: boolean;
   onlineUserIds?: ReadonlySet<string>;
   presenceReady?: boolean;
   onRefresh: () => Promise<void>;
@@ -62,6 +64,7 @@ export function RoomPlayingView({
   players,
   currentPlayer,
   isHost,
+  simpleMode = false,
   onlineUserIds,
   presenceReady,
   onRefresh,
@@ -232,6 +235,21 @@ export function RoomPlayingView({
         return;
       }
 
+      if (containsDisallowedEmoji(clean)) {
+        if (!isAutoExpire) {
+          setSubmitting(false);
+          setFieldError("Escribe solo con palabras, sin emojis.");
+          return;
+        }
+        if (pageType === "prompt") {
+          setSubmitting(true);
+          const claimed = await requestServerPromptSuggestion();
+          clean = claimed ?? "Palabra sorpresa";
+        } else {
+          clean = "Tiempo agotado";
+        }
+      }
+
       setSubmitting(true);
       setFieldError(null);
       setSubmitError(null);
@@ -260,9 +278,10 @@ export function RoomPlayingView({
 
         if (!result.ok) {
           if (
-            pageType === "prompt" &&
-            (result.message.includes("ya se usó en esta sala") ||
-              result.message.includes("letras o números"))
+            result.message.includes("sin emojis") ||
+            (pageType === "prompt" &&
+              (result.message.includes("ya se usó en esta sala") ||
+                result.message.includes("letras o números")))
           ) {
             setFieldError(result.message);
           } else {
@@ -447,6 +466,9 @@ export function RoomPlayingView({
               value={textInput}
               maxLength={MAX_TEXT_CONTENT_LENGTH}
               autoComplete="off"
+              autoCorrect="off"
+              spellCheck={false}
+              translate="no"
               placeholder="Ej. Gato astronauta"
               disabled={submitting || suggesting}
               error={fieldError}
@@ -493,8 +515,8 @@ export function RoomPlayingView({
           </div>
         </form>
       ) : pageType === "drawing" ? (
-        <div className="space-y-4">
-          <div className="rounded-xl border border-indigo-100 bg-surface p-5 text-center shadow-sm">
+        <div className="space-y-4 pb-28">
+          <div className="rounded-xl border border-indigo-100 bg-surface p-4 text-center shadow-sm sm:p-5">
             <div className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-widest text-primary">
               <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Dibuja esto</span>
@@ -502,11 +524,11 @@ export function RoomPlayingView({
             {previousPage &&
             !previousPage.is_skipped &&
             previousPage.text_content ? (
-              <h1 className="mt-2 text-2xl font-bold tracking-tight text-slate-900">
+              <h1 className="mt-1.5 text-2xl font-bold tracking-tight text-slate-900">
                 {previousPage.text_content}
               </h1>
             ) : (
-              <p className="mt-2 text-sm text-slate-600">
+              <p className="mt-1.5 text-sm text-slate-600">
                 El turno anterior se omitió. ¡Dibuja lo que se te ocurra!
               </p>
             )}
@@ -514,6 +536,7 @@ export function RoomPlayingView({
 
           <DrawingCanvas
             strokes={strokes}
+            simpleMode={simpleMode}
             onChange={(next) => {
               setStrokes(next);
               if (submitError) setSubmitError(null);
@@ -521,29 +544,35 @@ export function RoomPlayingView({
             disabled={submitting}
           />
 
-          {submitError ? (
-            <div
-              role="alert"
-              className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800"
-            >
-              <AlertCircle
-                className="mt-0.5 h-4 w-4 shrink-0 text-danger"
-                aria-hidden="true"
-              />
-              <span className="min-w-0 flex-1">{submitError}</span>
-            </div>
-          ) : null}
+          <div className="fixed inset-x-0 bottom-0 z-10 border-t border-slate-200 bg-surface/95 px-4 py-3 backdrop-blur-xs sm:px-6">
+            <div className="mx-auto max-w-lg space-y-2">
+              {submitError ? (
+                <div
+                  role="alert"
+                  className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-800"
+                >
+                  <AlertCircle
+                    className="mt-0.5 h-4 w-4 shrink-0 text-danger"
+                    aria-hidden="true"
+                  />
+                  <span className="min-w-0 flex-1">{submitError}</span>
+                </div>
+              ) : null}
 
-          <Button
-            variant="primary"
-            size="lg"
-            disabled={submitting}
-            onClick={() => void executeDrawingSubmit(strokes, false)}
-            className="w-full"
-          >
-            <Send className="h-4 w-4" aria-hidden="true" />
-            <span>{submitting ? "Enviando dibujo..." : "Enviar dibujo"}</span>
-          </Button>
+              <Button
+                variant="primary"
+                size="lg"
+                disabled={submitting}
+                onClick={() => void executeDrawingSubmit(strokes, false)}
+                className="w-full"
+              >
+                <Send className="h-4 w-4" aria-hidden="true" />
+                <span>
+                  {submitting ? "Enviando dibujo..." : "Enviar dibujo"}
+                </span>
+              </Button>
+            </div>
+          </div>
         </div>
       ) : (
         <form onSubmit={handleTextFormSubmit} className="space-y-4" noValidate>
@@ -564,6 +593,9 @@ export function RoomPlayingView({
               value={textInput}
               maxLength={MAX_TEXT_CONTENT_LENGTH}
               autoComplete="off"
+              autoCorrect="off"
+              spellCheck={false}
+              translate="no"
               placeholder="Escribe lo que crees que dibujaron"
               disabled={submitting}
               error={fieldError}

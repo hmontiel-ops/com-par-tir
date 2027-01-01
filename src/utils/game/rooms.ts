@@ -19,9 +19,11 @@ import type {
   RoomSnapshot,
   RoundMode,
   RoundTimerSeconds,
+  SaveHonorRollResult,
   SkipPlayerResult,
   SpectatorJoinResult,
   SubmitTurnResult,
+  VoteCategory,
 } from "./types";
 
 export type ActionResult<T> =
@@ -40,7 +42,8 @@ const PAGE_COLUMNS =
 const NOTEBOOK_COLUMNS =
   "id, room_id, owner_player_id, notebook_index, created_at";
 
-const VOTE_COLUMNS = "id, room_id, voter_player_id, notebook_id, created_at";
+const VOTE_COLUMNS =
+  "id, room_id, voter_player_id, notebook_id, vote_category, created_at";
 
 export async function createRoom(
   displayName: string,
@@ -755,11 +758,13 @@ export async function startVoting(
 export async function castNotebookVote(
   roomId: string,
   notebookId: string,
+  voteCategory: VoteCategory = "funny",
 ): Promise<ActionResult<CastVoteResult>> {
   const supabase = createBrowserSupabaseClient();
   const { data, error } = await supabase.rpc("cast_notebook_vote", {
     p_room_id: roomId,
     p_notebook_id: notebookId,
+    p_vote_category: voteCategory,
   });
 
   if (error || !data) {
@@ -770,6 +775,51 @@ export async function castNotebookVote(
   }
 
   return { ok: true, data: data as CastVoteResult };
+}
+
+export async function saveNotebookToHonorRoll(
+  roomId: string,
+  notebookId: string,
+): Promise<ActionResult<SaveHonorRollResult>> {
+  const supabase = createBrowserSupabaseClient();
+  const { data, error } = await supabase.rpc("save_notebook_to_honor_roll", {
+    p_room_id: roomId,
+    p_notebook_id: notebookId,
+  });
+
+  if (error || !data) {
+    return {
+      ok: false,
+      message:
+        error?.message ?? "No se pudo guardar la libreta en el cuadro de honor.",
+    };
+  }
+
+  return { ok: true, data: data as SaveHonorRollResult };
+}
+
+export async function fetchRoomHonorRollNotebookIds(
+  roomId: string,
+): Promise<ActionResult<string[]>> {
+  const supabase = createBrowserSupabaseClient();
+  const { data, error } = await supabase.rpc(
+    "get_room_honor_roll_notebook_ids",
+    {
+      p_room_id: roomId,
+    },
+  );
+
+  if (error) {
+    return {
+      ok: false,
+      message: `Error al consultar el cuadro de honor de la sala: ${error.message}`,
+    };
+  }
+
+  return {
+    ok: true,
+    data: Array.isArray(data) ? (data as string[]) : [],
+  };
 }
 
 export async function finishVoting(

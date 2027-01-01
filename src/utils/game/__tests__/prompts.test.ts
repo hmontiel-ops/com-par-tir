@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   ABSURD_PROMPTS,
   buildShuffledPromptCandidates,
+  containsDisallowedEmoji,
   MEXICO_PROMPTS,
   normalizePromptKey,
   pickRandomPrompt,
@@ -11,16 +12,26 @@ import {
 } from "@/utils/game/prompts";
 import { MAX_TEXT_CONTENT_LENGTH } from "@/utils/game/types";
 
-describe("Spanish prompt deck", () => {
-  it("contains at least 100 unique prompts with distinct normalized keys across all packs", () => {
-    expect(SPANISH_PROMPTS.length).toBeGreaterThanOrEqual(100);
-    const uniqueNormalized = new Set(SPANISH_PROMPTS.map(normalizePromptKey));
-    expect(uniqueNormalized.size).toBe(SPANISH_PROMPTS.length);
+describe("Spanish prompt deck (300+ marathon-ready catalog)", () => {
+  it("contains 300+ unique, emoji-free prompts with distinct normalized keys across all packs", () => {
+    expect(SPANISH_PROMPTS.length).toBeGreaterThanOrEqual(300);
+    expect(PROMPTS_BY_CATEGORY.mexico.length).toBeGreaterThanOrEqual(95);
+    expect(PROMPTS_BY_CATEGORY.pop.length).toBeGreaterThanOrEqual(95);
+    expect(PROMPTS_BY_CATEGORY.absurd.length).toBeGreaterThanOrEqual(100);
 
+    const seenKeys = new Map<string, string>();
     for (const prompt of SPANISH_PROMPTS) {
       expect(prompt.trim().length).toBeGreaterThan(0);
       expect(prompt.trim().length).toBeLessThanOrEqual(MAX_TEXT_CONTENT_LENGTH);
-      expect(normalizePromptKey(prompt).length).toBeGreaterThan(0);
+      expect(containsDisallowedEmoji(prompt)).toBe(false);
+
+      const key = normalizePromptKey(prompt);
+      expect(key.length).toBeGreaterThan(0);
+      expect(
+        seenKeys.has(key),
+        `Duplicate prompt key "${key}" between "${seenKeys.get(key)}" and "${prompt}"`,
+      ).toBe(false);
+      seenKeys.set(key, prompt);
     }
   });
 
@@ -30,6 +41,17 @@ describe("Spanish prompt deck", () => {
       normalizePromptKey("taco volador"),
     );
     expect(normalizePromptKey("¡¡¡ ???")).toBe("");
+  });
+
+  it("detects emojis and pictographs while allowing Spanish accents and punctuation", () => {
+    expect(containsDisallowedEmoji("¡Piñata enojada en México!")).toBe(false);
+    expect(containsDisallowedEmoji("¿Qué dibujaron aquí? «Un pingüino»")).toBe(
+      false,
+    );
+    expect(containsDisallowedEmoji("Gato 🐱")).toBe(true);
+    expect(containsDisallowedEmoji("🐍")).toBe(true);
+    expect(containsDisallowedEmoji("Amor ❤️")).toBe(true);
+    expect(containsDisallowedEmoji("Estrella ⭐")).toBe(true);
   });
 
   it("prioritizes the selected category before overflow candidates and defers excluded keys", () => {
@@ -64,9 +86,6 @@ describe("Spanish prompt deck", () => {
     expect(ABSURD_PROMPTS).toContain(
       pickRandomPrompt(new Set(), () => 0.75, "absurd"),
     );
-    expect(PROMPTS_BY_CATEGORY.mexico.length).toBeGreaterThanOrEqual(25);
-    expect(PROMPTS_BY_CATEGORY.pop.length).toBeGreaterThanOrEqual(25);
-    expect(PROMPTS_BY_CATEGORY.absurd.length).toBeGreaterThanOrEqual(40);
   });
 
   it("avoids already-seen prompts until the deck resets", () => {

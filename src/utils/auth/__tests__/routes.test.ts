@@ -26,6 +26,7 @@ describe("auth boundary allowlist", () => {
     expect(isPublicPath("/join")).toBe(true);
     expect(isPublicPath("/stats")).toBe(true);
     expect(isPublicPath("/api/stats/session")).toBe(true);
+    expect(isPublicPath("/api/stats/honor-roll")).toBe(true);
     expect(isPublicPath("/manifest.webmanifest")).toBe(true);
     expect(isPublicPath("/favicon.ico")).toBe(true);
     expect(isPublicPath("/icon.svg")).toBe(true);
@@ -41,6 +42,7 @@ describe("auth boundary allowlist", () => {
     expect(isPublicPath("/stats/export")).toBe(false);
     expect(isPublicPath("/api/stats")).toBe(false);
     expect(isPublicPath("/api/stats/session/extra")).toBe(false);
+    expect(isPublicPath("/api/stats/honor-roll/extra")).toBe(false);
     expect(isPublicPath("/api/cron")).toBe(false);
     expect(isPublicPath("/api/cron-admin")).toBe(false);
     expect(isPublicPath("/room/ABCD")).toBe(false);

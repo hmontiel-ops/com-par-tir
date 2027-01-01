@@ -3,6 +3,7 @@ const PUBLIC_EXACT_PATHS: ReadonlySet<string> = new Set([
   "/join",
   "/stats",
   "/api/stats/session",
+  "/api/stats/honor-roll",
   "/manifest.webmanifest",
   "/favicon.ico",
   "/robots.txt",

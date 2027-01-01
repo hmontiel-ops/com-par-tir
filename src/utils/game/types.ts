@@ -3,6 +3,7 @@ export type RevealStage = "showing" | "voting" | "results";
 export type PromptCategory = "all" | "mexico" | "pop" | "absurd";
 export type RoundMode = "full" | "fast";
 export type PageType = "prompt" | "drawing" | "guess";
+export type VoteCategory = "funny" | "art" | "broken";
 export type RoundTimerSeconds = 45 | 60 | 90 | 120;
 export type DrawingActionKind = "stroke" | "fill";
 export type ExportEventFormat = "strip" | "drawing" | "ig_story" | "ig_feed";
@@ -67,6 +68,32 @@ export const PROMPT_CATEGORY_OPTIONS: ReadonlyArray<{
     value: "absurd",
     label: "Situaciones absurdas",
     description: "Animales y objetos haciendo cosas imposibles",
+  },
+];
+
+export const VOTE_CATEGORIES: ReadonlyArray<{
+  value: VoteCategory;
+  label: string;
+  shortLabel: string;
+  description: string;
+}> = [
+  {
+    value: "funny",
+    label: "Más chistosa",
+    shortLabel: "Más chistosa",
+    description: "La libreta que más hizo reír al grupo",
+  },
+  {
+    value: "art",
+    label: "Mejor dibujada",
+    shortLabel: "Mejor dibujada",
+    description: "Los mejores trazos de toda la ronda",
+  },
+  {
+    value: "broken",
+    label: "Teléfono más descompuesto",
+    shortLabel: "Más descompuesto",
+    description: "Empezó en algo normal y terminó en otra dimensión",
   },
 ];
 
@@ -216,13 +243,58 @@ export interface NotebookVoteRecord {
   room_id: string;
   voter_player_id: string;
   notebook_id: string;
+  vote_category: VoteCategory;
   created_at: string;
 }
 
 export interface CastVoteResult {
   voted_notebook_id: string;
+  vote_category: VoteCategory;
+  categories_cast: number;
+  has_voted: boolean;
   finalized: boolean;
 }
+
+export interface HonorRollSnapshotPage {
+  id: string;
+  round_number: number;
+  page_type: PageType;
+  author_name: string;
+  text_content: string | null;
+  drawing_payload: DrawingPayload | null;
+  is_skipped: boolean;
+}
+
+export interface HonorRollEntry {
+  id: string;
+  room_id: string | null;
+  notebook_id: string;
+  room_code: string;
+  owner_name: string;
+  player_count: number;
+  award_categories: VoteCategory[];
+  pages_snapshot: HonorRollSnapshotPage[];
+  is_kept: boolean;
+  created_at: string;
+}
+
+export interface SaveHonorRollResult {
+  entry_id: string;
+  notebook_id: string;
+  award_categories: VoteCategory[];
+}
+
+export type HonorRollMutationPayload =
+  | { action: "toggle_keep"; id: string; is_kept: boolean }
+  | { action: "delete"; id: string };
+
+export type HonorRollToggleKeepResponse =
+  | { ok: true; entry: { id: string; is_kept: boolean } }
+  | { ok?: false; error?: string };
+
+export type HonorRollDeleteResponse =
+  | { ok: true; deleted_id: string }
+  | { ok?: false; error?: string };
 
 export interface UsageTotals {
   rooms_created: number;

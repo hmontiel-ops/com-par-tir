@@ -5,12 +5,14 @@ import {
   useEffect,
   useRef,
   useState,
+  useSyncExternalStore,
   type ReactNode,
 } from "react";
 import { useRouter } from "next/navigation";
 import {
   AlertCircle,
   Crown,
+  Hand,
   LogOut,
   RefreshCw,
   Tv,
@@ -26,6 +28,12 @@ import { RoomPlayersModal } from "@/components/game/RoomPlayersModal";
 import { RoomPlayingView } from "@/components/game/RoomPlayingView";
 import { RoomRevealView } from "@/components/game/RoomRevealView";
 import { RoomSpectatorPlayingView } from "@/components/game/RoomSpectatorPlayingView";
+import {
+  getServerSimpleDrawingMode,
+  isSimpleDrawingMode,
+  setSimpleDrawingMode,
+  subscribeSimpleDrawingMode,
+} from "@/utils/game/preferences";
 import {
   claimRoomHost,
   fetchRoomSnapshotByCode,
@@ -71,6 +79,11 @@ export function RoomShellClient({ code }: RoomShellClientProps): ReactNode {
   const [presenceReady, setPresenceReady] = useState(false);
   const [soundMuted, setSoundMutedState] = useState<boolean>(() =>
     isSoundMuted(),
+  );
+  const simpleMode = useSyncExternalStore(
+    subscribeSimpleDrawingMode,
+    isSimpleDrawingMode,
+    getServerSimpleDrawingMode,
   );
 
   const prevPhaseKeyRef = useRef<string | null>(null);
@@ -222,6 +235,16 @@ export function RoomShellClient({ code }: RoomShellClientProps): ReactNode {
     const next = !soundMuted;
     setSoundMuted(next);
     setSoundMutedState(next);
+  }
+
+  function handleToggleSimpleMode(): void {
+    const next = !simpleMode;
+    setSimpleDrawingMode(next);
+    toast.success(
+      next
+        ? "Modo sencillo activado: herramientas grandes y 5 colores."
+        : "Modo completo activado: todas las herramientas y zoom.",
+    );
   }
 
   async function handleTimerChange(
@@ -479,6 +502,32 @@ export function RoomShellClient({ code }: RoomShellClientProps): ReactNode {
               ) : null}
             </button>
 
+            {!isSpectator ? (
+              <button
+                type="button"
+                onClick={handleToggleSimpleMode}
+                aria-label={
+                  simpleMode
+                    ? "Desactivar modo sencillo de dibujo"
+                    : "Activar modo sencillo de dibujo"
+                }
+                aria-pressed={simpleMode}
+                title={
+                  simpleMode
+                    ? "Modo sencillo activado"
+                    : "Activar modo sencillo"
+                }
+                className={`inline-flex min-h-11 items-center gap-1.5 rounded-xl border px-2.5 text-xs font-semibold transition-all duration-200 focus-visible:outline-2 focus-visible:outline-primary ${
+                  simpleMode
+                    ? "border-primary bg-indigo-50 text-primary"
+                    : "border-slate-300 bg-surface text-slate-700 hover:bg-slate-50"
+                }`}
+              >
+                <Hand className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span className="hidden sm:inline">Sencillo</span>
+              </button>
+            ) : null}
+
             <button
               type="button"
               onClick={handleToggleSound}
@@ -560,6 +609,7 @@ export function RoomShellClient({ code }: RoomShellClientProps): ReactNode {
                 players={players}
                 currentPlayer={currentPlayer}
                 isHost={isHost}
+                simpleMode={simpleMode}
                 onlineUserIds={onlineUserIds}
                 presenceReady={presenceReady}
                 onRefresh={loadSnapshot}

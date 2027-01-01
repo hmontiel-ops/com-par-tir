@@ -18,8 +18,10 @@ import {
   Users,
 } from "lucide-react";
 import { toast } from "sonner";
+import { HonorRollSection } from "@/components/stats/HonorRollSection";
 import { Button } from "@/components/ui/Button";
 import type {
+  HonorRollEntry,
   PromptCategory,
   RoundMode,
   UsageRecentMatch,
@@ -29,6 +31,8 @@ import type {
 export interface StatsDashboardClientProps {
   summary: UsageStatsSummary;
   selectedDays: number;
+  honorRollEntries: readonly HonorRollEntry[];
+  honorRollError: string | null;
 }
 
 const WINDOW_OPTIONS: readonly number[] = [7, 30, 90, 365];
@@ -95,6 +99,8 @@ function formatHourLabel(hour: number): string {
 export function StatsDashboardClient({
   summary,
   selectedDays,
+  honorRollEntries,
+  honorRollError,
 }: StatsDashboardClientProps): ReactNode {
   const router = useRouter();
   const [loggingOut, setLoggingOut] = useState(false);
@@ -875,6 +881,11 @@ export function StatsDashboardClient({
               </div>
             ) : null}
           </section>
+
+          <HonorRollSection
+            initialEntries={honorRollEntries}
+            loadError={honorRollError}
+          />
         </div>
       </main>
     </div>

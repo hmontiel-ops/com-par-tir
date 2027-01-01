@@ -66,13 +66,14 @@ One wrapper per external dependency. Using the underlying primitive directly is 
 | Comic, drawing & Instagram exports | `src/utils/game/comicExport.ts` *(Canvas 2D `1080px` strip, `1080×1240` single drawing, and IG Story/Carousel PNGs)* | rendering export canvases or `URL.createObjectURL` downloads inline in components |
 | Usage stats auth & summary (server) | `src/utils/auth/statsAdmin.ts` *(server-only `ADMIN_STATS_KEY` guard + `get_usage_stats_summary` RPC loader)* | reading `ADMIN_STATS_KEY`, signing cookies, or querying `usage_events` inline |
 | Sound & haptic cues | `src/utils/game/sound.ts` *(muteable Web Audio + `navigator.vibrate` wrapper)* | constructing `AudioContext` or calling `navigator.vibrate` inline |
+| Device drawing preferences | `src/utils/game/preferences.ts` *(SSR-safe `useSyncExternalStore` + `localStorage` wrapper for `Modo sencillo`)* | reading `cpt_simple_mode` or `window.localStorage` inline in components |
 | *(each external API / LLM)* | *(its wrapper)* | building URLs or payloads at the call site |
 
 ## Project Rules
 
 Rules specific to this project that every change must respect. Keep each to one or two sentences; the reasoning and the incident behind it belong in `LEARNINGS.md`.
 
-- All user-facing copy is in Spanish (`es-MX`, sentence case); use `lucide-react` icons only and no emoji in the UI chrome.
+- All user-facing copy is in Spanish (`es-MX`, sentence case) with browser auto-translate disabled (`lang="es-MX"`, `translate="no"`); use `lucide-react` icons only, no emoji in UI chrome, and reject emoji characters in player prompts and guesses on both client and server.
 - Never poll for lobby, round, or reveal state; use Supabase Realtime so waiting screens trigger zero serverless invocations.
 - Turn ownership and round advancement are decided exclusively on the server (atomic Postgres RPCs); never trust client-supplied `notebook_id` or `round_number`.
 - Store drawings as compact vector stroke payloads rather than raster uploads processed by `next/image`.

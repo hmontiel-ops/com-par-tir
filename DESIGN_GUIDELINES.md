@@ -69,12 +69,12 @@ Icons are never placed inside a heading element — they sit beside it in a flex
 | Drawer | `src/components/ui/Drawer.tsx` *(planned)* | portal, capped to viewport width |
 | Toast | `sonner` *(via `src/components/ui/Toaster.tsx`)* | mounted in `src/app/layout.tsx` |
 | Form field / label | `src/components/ui/FormField.tsx` | `min-h-11`, inline accessible error |
-| Drawing Canvas | `src/components/game/DrawingCanvas.tsx` | `touch-action: none` on `<canvas>` only; brush, flood-fill bucket, shapes, eraser, Undo/Redo + portal Clear modal |
+| Drawing Canvas | `src/components/game/DrawingCanvas.tsx` | `touch-action: none` on `<canvas>` only; two-finger pinch-to-zoom & pan (`1×..3×`) + `+`/`-`/`Ver todo` controls, brush, flood-fill bucket, shapes, eraser, Undo/Redo + portal Clear modal, plus elderly-friendly `simpleMode` (3 labeled buttons + 5 colors, zoom disabled) |
 | Drawing Viewer | `src/components/game/DrawingViewer.tsx` | shared vector-stroke/fill renderer (static in Guess/Voting; `prefers-reduced-motion`-aware stroke animation + replay in Reveal) |
 | QR Invite Modal | `src/components/game/QrInviteModal.tsx` | declarative SVG QR via `src/utils/game/qr.ts` inside shared portal `Modal` |
 | Room Players & Connection Modal | `src/components/game/RoomPlayersModal.tsx` | shared portal `Modal` listing Realtime Presence status, Lobby kick, mid-round skip/round-adjust, self-rejoin, and disconnected-host failover |
 | Instagram Share Modal | `src/components/game/InstagramShareModal.tsx` | shared portal `Modal` handing `1080×1920` Story, `1080×1350` 4:5 Carousel, or `1080px` vertical strip PNGs to OS Web Share / download |
-| Stats Dashboard & Login Gate | `src/components/stats/StatsLoginCard.tsx`, `src/components/stats/StatsDashboardClient.tsx` | passphrase login card (`FormField` + `Button`) and declarative SVG daily/hourly/weekday usage charts + sortable/filterable/paginated table |
+| Stats Dashboard, Login Gate & Honor Roll | `src/components/stats/StatsLoginCard.tsx`, `src/components/stats/StatsDashboardClient.tsx`, `src/components/stats/HonorRollSection.tsx` | passphrase login card (`FormField` + `Button`), declarative SVG daily/hourly/weekday usage charts + sortable/filterable/paginated table, and private Honor Roll review/keep/export/delete gallery |
 
 ### Buttons
 - **Primary**: `bg-primary text-white rounded-xl` with `hover:bg-indigo-700` transition.
@@ -137,7 +137,7 @@ The only values in use — no arbitrary `z-[…]`:
 - Use Tailwind breakpoint prefixes: `sm:`, `md:`, `lg:`, `xl:`.
 - Grid layouts: `grid-cols-1 md:grid-cols-2 lg:grid-cols-3` as baseline.
 - Navigation: Collapse to hamburger/drawer on `md:` breakpoint and below.
-- **Touch**: controls revealed on hover are always visible on touch devices; pinch-zoom is never disabled globally (`touch-action: none` is applied strictly to the `<canvas>` drawing surface); tap targets are at least 44px on touch; side panels never exceed the viewport width.
+- **Touch**: controls revealed on hover are always visible on touch devices; pinch-zoom is never disabled globally (`touch-action: none` is applied strictly to the `<canvas>` drawing surface, while the primary `"Enviar dibujo"` bar is pinned via `fixed inset-x-0 bottom-0 z-10` so players never have to scroll past `<canvas>` to submit); tap targets are at least 44px on touch; side panels never exceed the viewport width.
 
 ## 11. Forbidden Patterns
 
